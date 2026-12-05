@@ -1,12 +1,14 @@
 // Service worker: rende l'app utilizzabile offline.
 // Strategia "network first" per avere sempre l'ultima versione quando c'è
 // connessione, con ripiego sulla cache quando si è offline.
-const CACHE = 'gdr-schede-v194';
+const CACHE = 'gdr-schede-v261';
 const ASSETS = [
   './', './manifest.webmanifest', './css/style.css',
   './js/app.js', './js/ui.js', './js/store.js', './js/theme.js', './js/formula.js',
   './js/engine.js', './js/systems.js', './js/sheet-render.js', './js/richtext.js', './js/spells.js', './js/images.js', './js/tables.js', './js/i18n.js', './js/i18n-en.js', './js/cropper.js', './js/audio-trim.js', './js/status.js', './js/conditions.js', './js/levelup.js', './js/rest.js', './js/device.js', './js/effects.js', './js/settings.js', './js/backgrounds.js', './js/search.js', './js/library.js', './js/extras.js', './js/links.js', './js/rich-editor.js',
-  './js/views/home.js', './js/views/sheet.js', './js/views/spell-list.js',
+  './js/views/home.js', './js/views/sheet.js', './js/views/spell-list.js', './js/views/pdf.js', './js/pdfs.js', './js/storage.js',
+  // PDF.js: lettore dei PDF caricati nella home
+  './vendor/pdfjs/pdf.min.mjs', './vendor/pdfjs/pdf.worker.min.mjs', './vendor/pdfjs/wasm/jbig2.wasm', './vendor/pdfjs/wasm/openjpeg.wasm', './vendor/pdfjs/wasm/qcms_bg.wasm',
   './icons/icon-64.png', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/logo.png',
   './backgrounds/notte.svg', './backgrounds/neon.svg',
   './backgrounds/foresta.svg', './backgrounds/sotterraneo.svg', './backgrounds/tramonto.svg',
@@ -33,7 +35,9 @@ self.addEventListener('fetch', (e) => {
         caches.open(CACHE).then((c) => c.put(e.request, copy));
         return res;
       })
-      // offline: il file dalla cache; per le pagine, la pagina principale ("./": alcuni server reindirizzano index.html)
-      .catch(() => caches.match(e.request, { ignoreSearch: true }).then((r) => r || caches.match('./'))),
+      // offline: il file dalla cache; per le pagine, la pagina principale ("./": alcuni server reindirizzano index.html).
+      // Mai la pagina al posto di uno script: il browser lo scarterebbe e l'app resterebbe vuota.
+      .catch(() => caches.match(e.request, { ignoreSearch: true })
+        .then((r) => r || (e.request.mode === 'navigate' ? caches.match('./') : Response.error()))),
   );
 });

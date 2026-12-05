@@ -48,7 +48,7 @@ export function t(s, vars) {
 const VALUE_WORDS = [
   'Artefice', 'Barbaro', 'Bardo', 'Chierico', 'Druido', 'Guerriero', 'Ladro', 'Mago', 'Monaco', 'Paladino', 'Ranger', 'Stregone', 'Warlock',
   'Intelligenza', 'Saggezza', 'Carisma', 'Forza', 'Destrezza', 'Costituzione',
-  '1ª classe', '2ª classe',
+  '1ª classe', '2ª classe', '3ª classe', '4ª classe', 'condivisi',
 ];
 const wordRe = new RegExp(`(^|[^\\p{L}])(${VALUE_WORDS.map((w) => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})(?=$|[^\\p{L}])`, 'gu');
 

@@ -1,7 +1,7 @@
 // Disegna una scheda a partire da un modello e dai valori di un personaggio.
 // Usato dalla vista "scheda" e dalla stampa.
 import { h, icon, toast, pickFile, modal, isFocused, confirmDialog, holdRepeat, menuButton } from './ui.js';
-import { Engine, allFields, defaultValue, weightEnabled, normalizeFeature, normalizeCounter, counterMax, RECHARGE, MAX_USES, ACTION_TYPES } from './engine.js';
+import { Engine, allFields, defaultValue, weightEnabled, normalizeFeature, normalizeCounter, counterMax, RECHARGE, MAX_USES, ACTION_TYPES, USE_DICE } from './engine.js';
 import { toNum, formatValue, interpolate } from './formula.js';
 import { richText, plainText, replaceTable } from './richtext.js';
 import { richEditor } from './rich-editor.js';
@@ -36,6 +36,40 @@ export function renderSheet({ system, values, onChange, options = { weight: true
   // statistiche cambiate da un effetto (es. +2 alla CA): valore colorato e un'etichetta che dice
   // di quanto e da cosa (i numeri scritti a mano restano quelli, accanto si vede il totale)
   let marked = null; // la scheda, quando è costruita
+  // nelle caselle (caratteristiche, CA…) il numero va accanto al nome se ci sta; se andrebbe a capo
+  // sparisce (la casella resta comunque contornata dal colore degli effetti)
+  const tagBox = (tag) => tag.closest('.stat-box, .f.tile, .skill-row'); // caselle e righe di abilità e tiri salvezza
+  const fitTag = (tag) => {
+    const box = tagBox(tag);
+    const lbl = tag.parentElement;
+    if (!box || !lbl) return;
+    // si rimisura quando cambia larghezza o compare (tab nascosta, scheda non ancora nella pagina).
+    // L'osservatore è quello della finestra dove sta la casella: nella finestra mobile (un'altra
+    // finestra) quello della pagina principale non vede i cambi, e il numero cambiava in ritardo
+    const ro = observerFor(box);
+    if (box._effRO !== ro) { box._effRO?.unobserve(box); ro?.observe(box); box._effRO = ro; }
+    if (!box.offsetWidth) return;
+    tag.classList.add('eff-hide');
+    const without = lbl.offsetHeight;
+    tag.classList.remove('eff-hide');
+    if (lbl.offsetHeight > without + 1) tag.classList.add('eff-hide');
+  };
+  const observers = new WeakMap(); // un osservatore per finestra (pagina e finestra mobile)
+  const observerFor = (el) => {
+    const win = el.ownerDocument?.defaultView;
+    if (!win || typeof win.ResizeObserver !== 'function') return null;
+    let ro = observers.get(win);
+    if (!ro) {
+      ro = new win.ResizeObserver((entries) => {
+        for (const en of entries) {
+          const tag = en.target.querySelector('.eff-tag');
+          if (tag) fitTag(tag); else { ro.unobserve(en.target); en.target._effRO = null; }
+        }
+      });
+      observers.set(win, ro);
+    }
+    return ro;
+  };
   const markEffects = () => {
     if (!marked) return;
     const e = getEngine();
@@ -82,6 +116,17 @@ export function renderSheet({ system, values, onChange, options = { weight: true
       w._effTag.title = [...info.map((x) => `${x.name} ${sign(x.val)}`), base !== '' ? tr('Senza effetti: {n}', { n: base || '0' }) : '', onEffect ? tr('Tocca per aprire l\'effetto') : ''].filter(Boolean).join('\n');
       w._effTag.setAttribute('aria-label', tr('Cambiato da: {nomi}', { nomi: info.map((x) => `${x.name} ${sign(x.val)}`).join(', ') }));
       w.classList.add('has-eff');
+      fitTag(w._effTag);
+      // casella contornata: un tocco fuori dai valori da scrivere apre l'effetto (anche senza il numero)
+      const box = tagBox(w._effTag);
+      if (box && !box._effOpen && onEffect) {
+        box._effOpen = true;
+        box.addEventListener('click', (ev) => {
+          if (!w.classList.contains('has-eff') || ev.target.closest('input, select, textarea, button, a, [tabindex]')) return;
+          const key = w._effTag?.dataset.key;
+          if (key) onEffect([...new Set(getEngine().bonusInfo(key).map((x) => x.id))]);
+        });
+      }
     }
   };
 
@@ -138,6 +183,7 @@ export function renderSheet({ system, values, onChange, options = { weight: true
   root.addEventListener('click', (e) => {
     const a = e.target.closest?.('a.rt-link');
     if (!a || !root.contains(a) || a.closest('.rte-area')) return; // mentre si scrive lo gestisce l'editor
+    if (a.classList.contains('rt-web')) { e.stopPropagation(); return; } // pagina web: la apre il browser
     e.preventDefault();
     e.stopPropagation(); // non apre la modifica del testo
     const hit = findTarget(root, a.dataset.target, a);
@@ -181,7 +227,8 @@ export function compactSystem(sys) {
   for (const [tab, ids] of sys.compact || []) {
     for (const id of ids) {
       const s = sys.sections.find((x) => x.id === id);
-      if (s && !used.has(id)) { sections.push({ ...s, tab }); used.add(id); }
+      // le sezioni facoltative (es. compagni, forme) tengono il nome della loro tab, che cambia con le opzioni accese
+      if (s && !used.has(id)) { sections.push(s.option ? { ...s } : { ...s, tab }); used.add(id); }
     }
   }
   for (const s of sys.sections) if (!used.has(s.id)) sections.push({ ...s, hide: true });
@@ -240,7 +287,8 @@ function renderSection(s, ctx) {
   const grid = h('div', { class: `grid${s.tiles ? ' tiles' : ''}`, dataset: { cols } });
   for (const f of s.fields || []) {
     if (f.weight && !ctx.showWeight) continue;
-    if (f.menu && f.type === 'checkbox') continue; // si attiva dal menu della scheda
+    if (f.needs && !ctx.options?.[f.needs]) continue; // campo legato a un'opzione del personaggio (es. sintonia)
+    if (f.menu && (f.type === 'checkbox' || f.type === 'select')) continue; // si sceglie dalle impostazioni della scheda
     if (f.hidden) continue; // campo di appoggio per le formule, non si mostra
     try {
       grid.append(renderField(f, ctx, cols, s.tiles, s.customizable ? s.id : null));
@@ -369,7 +417,7 @@ const WIDE = new Set(['textarea', 'richtext', 'list', 'features', 'audio', 'reso
 function renderField(f, ctx, cols, tiles = false, sid = null) {
   const span = Math.min(cols, Math.max(1, Number(f.span) || (WIDE.has(f.type) ? cols : 1)));
   const wrap = h('div', {
-    class: `f f-${f.type}${span >= 2 || WIDE.has(f.type) ? ' wide' : ''}${(f.tile || tiles) && !WIDE.has(f.type) ? ' tile' : ''}`,
+    class: `f f-${f.type}${span >= 2 || WIDE.has(f.type) ? ' wide' : ''}${(f.tile || tiles) && !WIDE.has(f.type) ? ' tile' : ''}${f.cls ? ` ${f.cls}` : ''}`,
     style: { gridColumn: `span ${span}`, gridRow: Number(f.rowSpan) > 1 ? `span ${Math.min(6, Number(f.rowSpan))}` : null },
     dataset: { key: f.key },
   });
@@ -388,7 +436,7 @@ function renderField(f, ctx, cols, tiles = false, sid = null) {
   return wrap;
 }
 
-function shieldIcon() {
+export function shieldIcon() {
   const ns = 'http://www.w3.org/2000/svg';
   const svg = document.createElementNS(ns, 'svg');
   svg.setAttribute('viewBox', '0 0 100 107');
@@ -622,7 +670,8 @@ const FIELD_RENDERERS = {
       type: 'number', inputmode: 'numeric', min: 0, class: 'input res-temp-input', 'aria-label': tr('Punti temporanei'), placeholder: '0',
       oninput: (e) => { const n = parseNum(e.target.value); ctx.set(tempKey, n > 0 ? n : undefined); },
     }) : null;
-    const temp = tempKey ? h('label', { class: 'res-temp', title: tr('Punti temporanei: si perdono per primi') }, h('span', {}, '+'), tempInput, h('small', {}, tr('temporanei'))) : null;
+    // a destra dei PF: il numero grande, "temporanei" in piccolo sotto
+    const temp = tempKey ? h('label', { class: 'res-temp', title: tr('Punti temporanei: si perdono per primi') }, tempInput, h('small', {}, tr('temporanei'))) : null;
     const bar = h('div', { class: 'bar' }, h('div', { class: 'bar-fill' }), tempKey ? h('div', { class: 'bar-temp' }) : null);
     // un passo di +1/−1; si ferma a 0 e al massimo (restituisce false)
     const step = (d) => {
@@ -665,13 +714,13 @@ const FIELD_RENDERERS = {
     };
     bar._redraw = draw;
     ctx.updaters.push(draw);
-    wrap.append(h('div', { class: 'stack' }, temp ? h('div', { class: 'res-head' }, label(f), temp) : label(f),
+    wrap.append(h('div', { class: 'stack' }, label(f),
       h('div', { class: 'res' }, ...(() => {
         const minus = holdRepeat(h('button', { type: 'button', class: 'btn sq hold', 'aria-label': tr('Diminuisci') }, '−'), () => step(-1));
         const plus = holdRepeat(h('button', { type: 'button', class: 'btn sq hold', 'aria-label': tr('Aumenta') }, '+'), () => step(1));
         // in evidenza (i PF): − numero / massimo + in un'unica pillola
         const core = f.emphasis === 'primary' ? [h('div', { class: 'res-pill' }, minus, input, max, plus)] : [minus, input, max, plus];
-        return [...core, h('button', { type: 'button', class: 'btn ghost sq small', title: tr('Riporta al massimo'), onclick: () => ctx.set(f.key, undefined) }, '↺')];
+        return [...core, h('button', { type: 'button', class: 'btn ghost sq small', title: tr('Riporta al massimo'), onclick: () => ctx.set(f.key, undefined) }, '↺'), temp];
       })()),
       ctx.print ? bar : dragBar(bar, f, ctx, tempKey ? tempVal : null, tempKey)));
   },
@@ -942,9 +991,12 @@ const FIELD_RENDERERS = {
       const cur = toNum(raw(f, ctx));
       buttons.forEach((b, i) => b.classList.toggle('on', i < cur));
       lbl.classList.toggle('manual', eng.manual(`${f.key}_max`) !== undefined); // massimo cambiato a mano
+      if (f.card) wrap.classList.toggle('spent', shown > 0 && cur >= shown); // finiti: la scheda si spegne un po'
     });
-    const lbl = label(f);
-    wrap.append(h('div', { class: 'stack' }, lbl, box));
+    // "card": una scheda con il livello in grande e i pallini (es. gli slot incantesimo)
+    const lbl = f.card ? h('span', { class: 'lbl dots-lv', title: tr(f.label) }, f.short || tr(f.label)) : label(f);
+    if (f.card) wrap.classList.add('dots-card');
+    wrap.append(h('div', { class: 'stack' }, f.card ? h('div', { class: 'dots-head' }, lbl) : lbl, box));
   },
 
   checkbox(f, ctx, wrap) {
@@ -1019,11 +1071,11 @@ const FIELD_RENDERERS = {
     const box = h('div', { class: 'rsc' });
     const sys = ctx.system;
     const sectionOf = (fld) => sys.sections.find((s) => (s.fields || []).includes(fld));
-    // slot: i campi a pallini "slot_1"… e "slot2_1"… (seconda classe), con lo stesso disegno della tab Incantesimi
-    const slotFields = allFields(sys).filter((x) => x.type === 'dots' && /^slot2?_\d$/.test(x.key));
+    // slot: i campi a pallini "slot_1"… e "slot2_1"…, "slot3_1"… (altre classi), con lo stesso disegno della tab Incantesimi
+    const slotFields = allFields(sys).filter((x) => x.type === 'dots' && /^slot\d?_\d$/.test(x.key));
     const slotRows = slotFields.map((sf) => {
       const row = h('div', { class: 'rsc-slot' });
-      FIELD_RENDERERS.dots(sf, ctx, row);
+      FIELD_RENDERERS.dots({ ...sf, card: false }, ctx, row); // qui con l'etichetta normale (anche la classe)
       return { sf, row, sec: sectionOf(sf) };
     });
     const featFields = allFields(sys).filter((x) => x.type === 'features' && !x.variant);
@@ -1054,16 +1106,19 @@ const FIELD_RENDERERS = {
     let goTo = () => {};
     ctx.updaters.push(() => {
       const eng = ctx.getEngine();
-      // slot visibili: quelli sbloccati (e della seconda classe solo col multiclasse)
+      // slot visibili: quelli sbloccati (e delle altre classi solo col multiclasse)
       let anySlot = false;
       const multi = !!ctx.values.multiclasse;
+      // slot uniti: quelli della classe che li tiene valgono per tutte, senza il nome della classe
+      const host = multi && eng.visible('@slot_uniti_on') ? Math.floor(toNum(eng.safe(() => eng.resolve('slot_host')).value)) || 1 : 0;
       for (const { sf, row, sec } of slotRows) {
         const vis = (!sf.showIf || eng.visible(sf.showIf)) && (!sec?.showIf || eng.visible(sec.showIf));
         row.hidden = !vis;
         anySlot ||= vis;
         const lbl = row.querySelector('.lbl');
         if (lbl && multi) {
-          const cls = tValues(String((sf.key.startsWith('slot2') ? ctx.values.classe_2 : ctx.values.classe) || ''));
+          const cn = /^slot(\d?)_/.exec(sf.key)?.[1];
+          const cls = Number(cn || 1) === host ? '' : tValues(String(ctx.values[cn ? `classe_${cn}` : 'classe'] || ''));
           lbl.textContent = `${tr(sf.label)}${cls ? ` · ${cls}` : ''}`;
         }
       }
@@ -1077,7 +1132,7 @@ const FIELD_RENDERERS = {
         const items = (Array.isArray(ctx.values[ff.key]) ? ctx.values[ff.key] : []).map((x) => normalizeFeature(x));
         items.forEach((it, i) => {
           const walk = (x, path) => {
-            if (x.usi) entries.push({ ff, path, name: x.nome || tr('Senza nome'), max: x.usi, used: x.usati, recharge: x.ricarica });
+            if (x.usi) entries.push({ ff, path, name: x.nome || tr('Senza nome'), max: x.usi, used: x.usati, recharge: x.ricarica, die: x.dado });
             x.contatori.forEach((c, k) => {
               const mx = counterMax(eng, c);
               if (mx.ok && mx.value > 0) entries.push({ ff, path, k, name: `${x.nome || tr('Senza nome')} · ${c.nome || tr('Contatore')}`, max: mx.value, used: Math.min(c.usati, mx.value), recharge: c.ricarica });
@@ -1087,7 +1142,7 @@ const FIELD_RENDERERS = {
           it.figli.forEach((ch, j) => walk(ch, [i, j]));
         });
       }
-      const next = JSON.stringify(entries.map((e) => [e.ff.key, e.path, e.k, e.name, e.max, e.used, e.recharge]));
+      const next = JSON.stringify(entries.map((e) => [e.ff.key, e.path, e.k, e.name, e.max, e.used, e.recharge, e.die]));
       if (next !== sig) {
         sig = next;
         const save = (e, used) => {
@@ -1122,7 +1177,7 @@ const FIELD_RENDERERS = {
         };
         featBox.replaceChildren(...entries.map((e) => h('div', { class: 'rsc-row' },
           h('button', { type: 'button', class: 'rsc-name', title: tr('Vai al privilegio'), onclick: () => goTo(e) }, e.name),
-          usesControl({ max: e.max, used: e.used, recharge: e.recharge, label: e.name, getUsed: () => current(e), onChange: (u) => save(e, u) }))));
+          usesControl({ max: e.max, used: e.used, recharge: e.recharge, die: e.die, label: e.name, getUsed: () => current(e), onChange: (u) => save(e, u) }))));
       }
       featHead.hidden = featBox.hidden = !entries.length;
       const anyAction = drawActions(eng);
@@ -1178,7 +1233,7 @@ const FIELD_RENDERERS = {
           const walk = (x, path) => {
             if (!x.azione) return;
             const name = x.nome || tr('Senza nome');
-            const sub = x.usi ? [`${Math.max(0, x.usi - x.usati)}/${x.usi}`, x.ricarica ? tr(x.ricarica).toLowerCase() : ''].filter(Boolean).join(' · ') : '';
+            const sub = x.usi ? [x.dado, `${Math.max(0, x.usi - x.usati)}/${x.usi}`, x.ricarica ? tr(x.ricarica).toLowerCase() : ''].filter(Boolean).join(' · ') : '';
             out.push({ id: `feat:${name.toLowerCase()}`, kind: 'feat', type: x.azione, name, sub, go: { feat: { ff, path } } });
           };
           walk(it, [i]);
@@ -1280,7 +1335,7 @@ const FIELD_RENDERERS = {
     // valore aggiornato (la lista viene ridisegnata mentre tieni premuto + o −)
     const itemAt = (path) => (path.length === 2 ? items()[path[0]]?.figli[path[1]] : items()[path[0]]);
     const itemUses = (it, path) => (it.usi ? usesControl({
-      max: it.usi, used: it.usati, recharge: it.ricarica, label: it.nome,
+      max: it.usi, used: it.usati, recharge: it.ricarica, die: it.dado, label: it.nome,
       getUsed: () => itemAt(path)?.usati ?? 0,
       onChange: (used) => change(path, (x) => { x.usati = used; }),
     }) : null);
@@ -1381,7 +1436,7 @@ const FIELD_RENDERERS = {
   list(f, ctx, wrap) {
     const groupCol = f.groupBy ? (f.columns || []).find((c) => c.key === f.groupBy) : null;
     // in stampa le colonne "note" (finestre a comparsa) non servono
-    const cols = (f.columns || []).filter((c) => (!c.weight || ctx.showWeight) && c !== groupCol && !(ctx.print && c.type === 'notes'));
+    const cols = (f.columns || []).filter((c) => (!c.weight || ctx.showWeight) && (!c.needs || ctx.options?.[c.needs]) && c !== groupCol && !(ctx.print && c.type === 'notes'));
     const scroll = !!f.scroll;
     const rows = () => {
       const v = raw(f, ctx);
@@ -1420,8 +1475,12 @@ const FIELD_RENDERERS = {
       next[ri] = { ...next[ri], [key]: v };
       commit(next);
     };
+    // caselle con "derive": finché non le tocchi seguono un altro campo (es. la concentrazione segue la durata)
+    const derived = (c, row) => (c.derive === 'concentration' ? needsConcentration(row?.durata) : false);
+    const flagOn = (c, row) => (c.derive && (row?.[c.key] === undefined || row?.[c.key] === '') ? derived(c, row) : !!row?.[c.key]);
+    const tagCols = cols.filter((c) => c.type === 'checkbox' && c.tag);
     const emptyRow = (extra = {}) => ({
-      ...Object.fromEntries((f.columns || []).filter((c) => c.type !== 'computed').map((c) => [c.key, c.type === 'checkbox' ? false : c.type === 'select' ? (c.options?.[0] ?? '') : ''])),
+      ...Object.fromEntries((f.columns || []).filter((c) => c.type !== 'computed' && !c.derive).map((c) => [c.key, c.type === 'checkbox' ? false : c.type === 'select' ? (c.options?.[0] ?? '') : ''])),
       ...extra,
     });
 
@@ -1429,6 +1488,15 @@ const FIELD_RENDERERS = {
     const flagKey = f.countExclude?.key;
     const rowEl = (row, ri) => {
       const line = styleRow(h('tr', { class: flagKey && row[flagKey] ? 'row-flag' : null }));
+      // etichette accanto al nome (es. "C" concentrazione, "R" rituale) e caselle che seguono un altro campo
+      const tagsEl = tagCols.length ? h('span', { class: 'cell-tags', 'aria-hidden': 'true' }) : null;
+      const derivedBoxes = [];
+      const refresh = () => {
+        const cur = rows()[ri];
+        if (!cur) return;
+        tagsEl?.replaceChildren(...tagCols.filter((c) => flagOn(c, cur)).map((c) => h('span', { class: 'cell-tag', title: tr(c.title) || null }, c.tag)));
+        for (const [c, box] of derivedBoxes) box.checked = flagOn(c, cur);
+      };
       for (const c of cols) {
         const td = h('td', { dataset: { label: c.label || c.key }, class: `cell-${c.type}` });
         const v = row[c.key];
@@ -1446,10 +1514,12 @@ const FIELD_RENDERERS = {
         } else if (c.type === 'checkbox') {
           // se la riga è "sempre preparata", la casella Prep. è spuntata e bloccata
           const locked = flagKey && row[flagKey] && f.countCheck?.key === c.key;
-          td.append(h('input', {
-            type: 'checkbox', checked: locked || !!v, disabled: locked, title: locked ? tr('Sempre preparato') : tr(c.title) || null, 'aria-label': tr(c.label),
-            onchange: (e) => { updateCell(ri, c.key, e.target.checked); if (c.key === flagKey) rebuild(); else if (groupCol) drawCounts(); },
-          }));
+          const box = h('input', {
+            type: 'checkbox', class: c.chip ? 'chip-box' : null, dataset: c.chip ? { l: c.chip } : undefined, checked: locked || flagOn(c, row), disabled: locked, title: locked ? tr('Sempre preparato') : tr(c.title) || null, 'aria-label': tr(c.label),
+            onchange: (e) => { updateCell(ri, c.key, e.target.checked); if (c.key === flagKey) rebuild(); else { if (groupCol) drawCounts(); refresh(); } },
+          });
+          if (c.derive) derivedBoxes.push([c, box]);
+          td.append(box);
         } else if (c.type === 'number') {
           td.append(h('input', { type: 'number', inputmode: 'decimal', step: 'any', class: 'input num', value: v ?? '', 'aria-label': tr(c.label), oninput: (e) => updateCell(ri, c.key, parseNum(e.target.value)) }));
         } else if (c.type === 'select') {
@@ -1460,13 +1530,15 @@ const FIELD_RENDERERS = {
         } else if (c.type === 'notes') {
           td.append(notesButton(c, () => rows()[ri], (text) => updateCell(ri, c.key, text), () => rowName(rows()[ri]) || f.label));
         } else {
-          const input = h('input', { type: 'text', class: 'input', value: v ?? '', 'aria-label': tr(c.label), oninput: (e) => updateCell(ri, c.key, e.target.value) });
+          const input = h('input', { type: 'text', class: 'input', value: v ?? '', 'aria-label': tr(c.label), oninput: (e) => { updateCell(ri, c.key, e.target.value); if (derivedBoxes.length || tagCols.length) refresh(); } });
           // ricerca nell'elenco importato (es. incantesimi): sceglierne uno compila la riga
           if (c.lookup?.source === 'incantesimi') attachSpellLookup(input, c.lookup, ctx, (sp) => fillFromSpell(ri, c, sp));
           // cast: pulsante per lanciare l'incantesimo (consuma lo slot), a sinistra del nome
           if (f.cast && c === cols.find((x) => x.type === 'text') && !ctx.print) {
             td.classList.add('with-emoji', 'with-cast');
-            td.append(h('button', { type: 'button', class: 'cast-btn', title: tr('Lancia'), 'aria-label': tr('Lancia'), onclick: () => castSpell(ri) }, icon('wand')));
+            // il pulsante mostra il livello (T = trucchetto), come nell'elenco degli incantesimi
+            const lv = Math.floor(toNum(row[groupCol?.key || 'liv'])) || 0;
+            td.append(h('button', { type: 'button', class: `cast-btn${lv ? '' : ' cantrip'}`, title: tr('Lancia'), 'aria-label': tr('Lancia'), onclick: () => castSpell(ri) }, lv ? String(lv) : 'T'));
           }
           // emoji: icona facoltativa a sinistra del nome (es. gli oggetti dell'inventario)
           if (c.emoji && !ctx.print) {
@@ -1477,9 +1549,12 @@ const FIELD_RENDERERS = {
             td.append(h('span', { class: 'cell-emoji' }, row[c.emoji]));
           }
           td.append(input);
+          // etichette sul nome (prima colonna di testo)
+          if (tagsEl && c === cols.find((x) => x.type === 'text')) { td.classList.add('with-tags'); td.append(tagsEl); }
         }
         line.append(td);
       }
+      refresh();
       line.append(h('td', { class: 'cell-actions' }, h('button', {
         type: 'button', class: 'btn ghost sq small', 'aria-label': tr('Elimina riga'), title: tr('Elimina riga'),
         onclick: () => { const next = structuredClone(rows()); next.splice(ri, 1); commit(next); rebuild(); },
@@ -1493,7 +1568,8 @@ const FIELD_RENDERERS = {
       if (!row) return;
       const name = rowName(row) || tr('Incantesimo');
       const lvl = Math.max(0, Math.min(9, Math.floor(toNum(row[groupCol?.key || 'liv']) || 0)));
-      const conc = needsConcentration(row.durata);
+      const concCol = cols.find((c) => c.derive === 'concentration');
+      const conc = concCol ? flagOn(concCol, row) : needsConcentration(row.durata);
       const prevConc = String(ctx.values._concentrazione || '').trim();
       const concNote = conc ? h('p', { class: 'cast-conc' }, icon('target'),
         h('span', {}, prevConc && prevConc !== name ? tr('Richiede concentrazione: smetterai di concentrarti su {nome}.', { nome: prevConc }) : tr('Richiede concentrazione.'))) : null;
@@ -1503,8 +1579,12 @@ const FIELD_RENDERERS = {
         const byKey = new Map(allFields(ctx.system).filter((x) => x.type === 'dots').map((x) => [x.key, x]));
         const num = (fn) => { const r = eng.safe(fn); return r.ok ? Math.floor(toNum(r.value)) || 0 : 0; };
         const opts = [];
+        // slot condivisi (es. multiclasse con gli slot uniti): si usano quelli
+        // (host: quale classe li tiene, tra i prefissi possibili; es. 2 → "slot2")
+        const sh = f.cast.shared;
+        const prefix = sh && eng.visible(sh.if) ? (sh.prefixes?.[num(() => eng.resolve(sh.host)) - 1] || sh.slots || f.cast.slots) : f.cast.slots;
         for (let k = lvl; k <= 9; k++) {
-          const sf = byKey.get(`${f.cast.slots}_${k}`);
+          const sf = byKey.get(`${prefix}_${k}`);
           if (!sf || !eng.visible(sf.showIf)) continue;
           const max = num(() => eng.max(sf));
           if (max <= 0) continue;
@@ -1681,19 +1761,20 @@ const FIELD_RENDERERS = {
 };
 
 // Pulsante "note" di una riga: il testo si legge e si modifica in una finestra
-// a comparsa, così la tabella resta compatta.
+// a comparsa (con lo stesso editor di testo delle altre parti), così la tabella resta compatta.
 function notesButton(c, getRow, save, getTitle) {
   const b = h('button', { type: 'button', class: 'note-btn' });
   const draw = () => {
     const text = String(getRow()?.[c.key] || '');
     b.classList.toggle('has', !!text.trim());
     b.replaceChildren(icon('note'));
-    b.title = text.trim() ? text.slice(0, 200) : `${tr(c.label || 'Note')}: ${tr('vuoto')}`;
+    b.title = text.trim() ? plainText(text).slice(0, 200) : `${tr(c.label || 'Note')}: ${tr('vuoto')}`;
     b.setAttribute('aria-label', `${tr(c.label || 'Note')}${text.trim() ? '' : ` (${tr('vuoto')})`}`);
   };
   b.addEventListener('click', async () => {
-    const ta = h('textarea', { class: 'input note-area', rows: 10, value: String(getRow()?.[c.key] || ''), placeholder: tr('Scrivi qui…'), oninput: (e) => { save(e.target.value); } });
-    await modal({ title: `${tr(getTitle())} · ${tr(c.label || 'Note')}`, body: ta, actions: [{ label: tr('Fatto'), value: true, cls: 'primary' }] });
+    const ed = richEditor({ value: String(getRow()?.[c.key] || ''), rows: 10, links: false, placeholder: tr('Scrivi qui…'), onInput: (v) => save(v) });
+    setTimeout(() => ed.focus?.(true), 0);
+    await modal({ title: `${tr(getTitle())} · ${tr(c.label || 'Note')}`, wide: true, body: ed.el, actions: [{ label: tr('Fatto'), value: true, cls: 'primary' }] });
     draw();
   });
   draw();
@@ -1702,7 +1783,7 @@ function notesButton(c, getRow, save, getTitle) {
 
 // Contatore degli usi: − [rotellina] rimasti/massimo +. La rotellina si
 // svuota man mano che gli usi vengono spesi.
-function usesControl({ max, used, recharge, label = '', onChange, getUsed = () => used }) {
+export function usesControl({ max, used, recharge, die = '', label = '', onChange, getUsed = () => used }) {
   const left = Math.max(0, max - used);
   const pct = max > 0 ? left / max : 0;
   const R = 9;
@@ -1718,12 +1799,15 @@ function usesControl({ max, used, recharge, label = '', onChange, getUsed = () =
   };
   svg.append(circle('ring-track'), circle('ring-fill', { 'stroke-dasharray': `${C * pct} ${C}`, transform: 'rotate(-90 12 12)' }));
   return h('div', { class: 'uses', title: `${tr('{n} di {tot} rimasti', { n: left, tot: max })}${recharge ? ` · ${tr('si recupera')}: ${tr(recharge).toLowerCase()}` : ''}` },
-    holdRepeat(h('button', { type: 'button', class: 'uses-btn hold', 'aria-label': tr('Usa {nome}', { nome: label }), disabled: left === 0 }, '−'),
-      () => { const u = getUsed(); if (u >= max) return false; onChange(u + 1); return u + 1 < max; }),
-    svg,
-    h('span', { class: 'uses-num' }, h('b', {}, left), `/${max}`),
-    holdRepeat(h('button', { type: 'button', class: 'uses-btn hold', 'aria-label': tr('Recupera {nome}', { nome: label }), disabled: used === 0 }, '+'),
-      () => { const u = getUsed(); if (u <= 0) return false; onChange(u - 1); return u - 1 > 0; }),
+    // una pillola compatta: − rotellina rimasti/massimo +; sotto, in piccolo, con cosa si recupera
+    h('span', { class: 'uses-pill' },
+      die ? h('span', { class: 'uses-die', title: tr('Dado') }, die) : null,
+      holdRepeat(h('button', { type: 'button', class: 'uses-btn hold', 'aria-label': tr('Usa {nome}', { nome: label }), disabled: left === 0 }, '−'),
+        () => { const u = getUsed(); if (u >= max) return false; onChange(u + 1); return u + 1 < max; }),
+      svg,
+      h('span', { class: 'uses-num' }, h('b', {}, left), `/${max}`),
+      holdRepeat(h('button', { type: 'button', class: 'uses-btn hold', 'aria-label': tr('Recupera {nome}', { nome: label }), disabled: used === 0 }, '+'),
+        () => { const u = getUsed(); if (u <= 0) return false; onChange(u - 1); return u - 1 > 0; })),
     recharge ? h('small', { class: 'uses-recharge' }, tr(recharge).toLowerCase()) : null);
 }
 
@@ -1749,11 +1833,15 @@ async function editNotebookTab(it, isNew = false) {
 }
 
 // ph: testi d'esempio diversi (es. per le voci dei compagni): { name, text }
-export async function editFeature(it, { child = false, isNew = false, simple = false, ph = null } = {}) {
+// uses: anche in una voce semplice si possono dare gli usi (es. le voci dei compagni)
+export async function editFeature(it, { child = false, isNew = false, simple = false, uses = false, ph = null } = {}) {
   const nome = h('input', { class: 'input', type: 'text', value: it.nome, placeholder: ph?.name || (simple ? tr('es. Sessione 4 · La cripta') : child ? tr('es. Metamagia') : tr('es. Sorgente di Magia')) });
   const testo = richEditor({ value: it.testo, rows: 8, placeholder: ph?.text || (simple ? tr('Cosa è successo…') : tr('Descrizione…')) });
   const usi = h('input', { class: 'input num', type: 'number', min: 0, max: MAX_USES, inputmode: 'numeric', value: it.usi || '', placeholder: '0' });
   const ricarica = rechargeSelect(it.ricarica);
+  // dado legato agli usi (facoltativo): compare nel contatore, es. "d8"
+  const dado = h('select', { class: 'input' }, USE_DICE.map((o) => h('option', { value: o }, o || tr('Nessuno'))));
+  dado.value = it.dado || '';
   // con cosa si usa: lo mostra la sezione "Azioni disponibili" (vuoto = non è un'azione)
   const azione = h('select', { class: 'input' }, ACTION_TYPES.map((o) => h('option', { value: o }, o ? tr(o) : tr('Non è un\'azione'))));
   azione.value = it.azione || '';
@@ -1781,8 +1869,13 @@ export async function editFeature(it, { child = false, isNew = false, simple = f
     body: h('div', { class: 'stack gap' },
       field(simple ? tr('Titolo') : tr('Nome'), nome),
       h('div', { class: 'stack' }, h('span', { class: 'lbl' }, simple ? tr('Testo') : tr('Descrizione')), testo.el),
+      simple && uses ? h('div', { class: 'feat-form-row' },
+        field(tr('Usi'), usi),
+        field(tr('Dado'), dado),
+        field(tr('Si recupera con'), ricarica)) : null,
       simple ? null : h('div', { class: 'feat-form-row' },
-        field(tr('Usi del privilegio (0 = nessuno)'), usi),
+        field(tr('Usi'), usi),
+        field(tr('Dado'), dado),
         field(tr('Si recupera con'), ricarica),
         field(tr('Si usa con'), azione)),
       simple ? null : h('div', { class: 'stack' },
@@ -1803,7 +1896,7 @@ export async function editFeature(it, { child = false, isNew = false, simple = f
   if (r !== 'save') return null;
   const n = Math.max(0, Math.min(MAX_USES, Math.floor(Number(usi.value) || 0)));
   return {
-    nome: nome.value.trim() || tr('Senza nome'), testo: testo.value, usi: n, usati: Math.min(it.usati, n), ricarica: ricarica.value, azione: simple ? '' : azione.value,
+    nome: nome.value.trim() || tr('Senza nome'), testo: testo.value, usi: n, usati: Math.min(it.usati, n), ricarica: ricarica.value, dado: n ? dado.value : '', azione: simple ? '' : azione.value,
     contatori: rows.filter((c) => c.nome.trim() || c.max).map((c) => normalizeCounter({ ...c, nome: c.nome.trim() || tr('Contatore') })),
   };
 }

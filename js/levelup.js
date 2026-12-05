@@ -4,7 +4,7 @@
 //  - Scendi di livello: −1 a una classe; si tolgono i PF guadagnati a quel livello.
 // I PF presi a ogni livello si ricordano in values._livelli, così scendendo si toglie il valore giusto.
 import { Engine } from './engine.js';
-import { DND_CLASSES } from './systems.js';
+import { DND_CLASSES, classCount } from './systems.js';
 import { h, modal, toast } from './ui.js';
 import { t, tValues } from './i18n.js';
 
@@ -14,17 +14,19 @@ const ord = (n) => t('{n}° livello', { n });
 const ASI = { _: [4, 8, 12, 16, 19], Guerriero: [4, 6, 8, 12, 14, 16, 19], Ladro: [4, 8, 10, 12, 16, 19] };
 const signed = (n) => (n >= 0 ? `+${n}` : String(n));
 
-/** Le classi del personaggio: [{ n, cls, levelKey, level, slot }] (la seconda solo col multiclasse). */
+/** Le classi del personaggio: [{ n, cls, levelKey, level, slot, sfx }] (dalla 2ª alla 4ª solo col multiclasse). */
 export function classesOf(values) {
-  const out = [{ n: 1, cls: String(values.classe ?? '').trim(), levelKey: 'livello', slot: 'slot' }];
-  if (values.multiclasse) out.push({ n: 2, cls: String(values.classe_2 ?? '').trim(), levelKey: 'livello_2', slot: 'slot2' });
+  const out = [];
+  for (let n = 1; n <= classCount(values); n++) {
+    out.push({ n, cls: String(values[n === 1 ? 'classe' : `classe_${n}`] ?? '').trim(), levelKey: n === 1 ? 'livello' : `livello_${n}`, slot: n === 1 ? 'slot' : `slot${n}`, sfx: n === 1 ? '' : `_${n}` });
+  }
   return out.map((c) => ({ ...c, level: Math.max(1, Math.floor(Number(values[c.levelKey]) || 1)) }));
 }
 
 /** Dado vita e modificatore di Costituzione della classe `n`: { die, con, avg } (avg = media + COS, almeno 1). */
 export function hpInfo(system, values, n = 1) {
   const e = new Engine(system, values);
-  const die = Number(String(e.safe(() => e.resolve(n === 1 ? 'tipo_dv' : 'tipo_dv_2')).value || 'd8').replace(/\D/g, '')) || 8;
+  const die = Number(String(e.safe(() => e.resolve(n === 1 ? 'tipo_dv' : `tipo_dv_${n}`)).value || 'd8').replace(/\D/g, '')) || 8;
   const con = Number(e.safe(() => e.resolve('cos_mod')).value) || 0;
   return { die, con, avg: Math.max(1, die / 2 + 1 + con) };
 }
@@ -41,17 +43,27 @@ function diff(system, values, changes, cls, totalFrom, totalTo) {
   add('Punti ferita massimi', Number(values.pf_max ?? 10) || 0, changes.pf_max);
   const comp = (e) => val(e, 'comp');
   if (comp(before) !== comp(after)) add('Bonus competenza', `+${comp(before)}`, `+${comp(after)}`);
-  const dvKey = cls.n === 1 ? 'dv_max' : 'dv_2_max';
+  const dvKey = `dv${cls.sfx}_max`;
   add('Dadi vita', val(before, dvKey), val(after, dvKey));
   const slots = [];
+  // con gli slot uniti nel multiclasse, salire di livello in una classe cambia quelli condivisi (di un'altra)
+  const prefixes = [cls.slot, ...classesOf(values).map((c) => c.slot).filter((p) => p !== cls.slot)];
   for (let i = 1; i <= 9; i++) {
-    const k = `${cls.slot}_${i}_max`;
-    const a = Number(val(before, k)) || 0;
-    const b = Number(val(after, k)) || 0;
-    if (a !== b) add(t('Slot di {liv}', { liv: ord(i) }), a, b);
+    let a = 0;
+    let b = 0;
+    for (const p of prefixes) {
+      const k = `${p}_${i}_max`;
+      const pa = Number(val(before, k)) || 0;
+      const pb = Number(val(after, k)) || 0;
+      if (pa !== pb) add(t('Slot di {liv}', { liv: ord(i) }), pa, pb);
+      a += pa; b += pb;
+    }
     slots.push([i, a, b]);
   }
-  return { items, slots };
+  // livello massimo degli incantesimi della classe (con gli slot uniti può essere più basso degli slot)
+  const maxKey = `liv_max_inc${cls.sfx}`;
+  const spellMax = [Number(val(before, maxKey)) || 0, Number(val(after, maxKey)) || 0];
+  return { items, slots, spellMax };
 }
 
 const totalOf = (system, values, cls) => {
@@ -77,12 +89,14 @@ export function planLevelUp(system, values, n = 1, hp) {
   if (values.pf !== undefined && values.pf !== null && values.pf !== '') changes.pf = Number(values.pf) + gain; // se non è al massimo, sale anche l'attuale
   changes._livelli = [...(Array.isArray(values._livelli) ? values._livelli : []), { c: n, pf: gain }];
 
-  const { items, slots } = diff(system, values, changes, cls, total, total + 1);
+  const { items, slots, spellMax } = diff(system, values, changes, cls, total, total + 1);
   const pfRow = items.find((i) => i.label === 'Punti ferita massimi');
   if (pfRow) pfRow.hint = hp == null
     ? t('media del d{d} ({m}) + mod. COS ({c})', { d: info.die, m: info.die / 2 + 1, c: signed(info.con) })
     : t('tiro del d{d} ({r}) + mod. COS ({c})', { d: info.die, r: gain - info.con, c: signed(info.con) });
-  const unlocked = slots.filter(([, a, b]) => !a && b).map(([i]) => i).pop();
+  // nuovo livello di incantesimi: quello della classe che sale (se la scheda lo calcola), altrimenti dai nuovi slot
+  const [ma, mb] = spellMax;
+  const unlocked = ma || mb ? (mb > ma ? mb : null) : slots.filter(([, a, b]) => !a && b).map(([i]) => i).pop();
   if (unlocked) items.push({ note: t('Puoi lanciare incantesimi di {liv}', { liv: ord(unlocked) }), star: true });
   if ((ASI[cls.cls] || ASI._).includes(level)) items.push({ note: t('Aumento dei punteggi di caratteristica (o un talento)'), star: true });
   items.push({ note: t('Controlla i nuovi privilegi di classe del {liv}.', { liv: ord(level) }) });
@@ -116,7 +130,7 @@ export function planLevelDown(system, values, n = 1, hp) {
 }
 
 // ---- interfaccia ---------------------------------------------------------------
-const nameOf = (c) => tValues(c.cls) || t(c.n === 1 ? '1ª classe' : '2ª classe');
+const nameOf = (c) => tValues(c.cls) || t(`${c.n}ª classe`);
 
 // In multiclasse: quale classe? I pulsanti sono le classi stesse (es. "Mago · 4 → 5").
 async function pickClass(classes, { title, text, step }) {

@@ -340,6 +340,8 @@ export function validateSystem(system) {
 // ---- privilegi ---------------------------------------------------------------
 export const RECHARGE = ['', 'Riposo breve', 'Riposo lungo', 'Alba', 'Altro'];
 export const MAX_USES = 99;
+// dado legato agli usi (es. un'ispirazione d8, dadi superiorità d10): solo un'etichetta, niente tiri
+export const USE_DICE = ['', 'd4', 'd6', 'd8', 'd10', 'd12', 'd20'];
 /** Con cosa si usa un privilegio (per la sezione "Azioni disponibili"); '' = non è un'azione. */
 export const ACTION_TYPES = ['', 'Azione', 'Azione bonus', 'Reazione', 'Altro'];
 
@@ -367,6 +369,7 @@ export function normalizeFeature(r = {}, depth = 0) {
     usi: 0,
     usati: toNum(r.usati),
     ricarica: RECHARGE.includes(r.ricarica) ? r.ricarica : '',
+    dado: USE_DICE.includes(r.dado) ? r.dado : '',
     azione: ACTION_TYPES.includes(r.azione) ? r.azione : '',
     aperto: r.aperto === undefined ? depth === 1 : !!r.aperto,
     contatori: Array.isArray(r.contatori) ? r.contatori.map(normalizeCounter) : [],

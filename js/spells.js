@@ -15,6 +15,7 @@ const COLUMNS = {
   range: ['range', 'gittata'],
   duration: ['duration', 'durata'],
   components: ['components', 'componenti'],
+  ritual: ['ritual', 'rituale'],
   verbal: ['verbal', 'v'],
   somatic: ['somatic', 's'],
   material: ['material', 'm'],
@@ -86,6 +87,8 @@ export function spellsFromCSV(text) {
       components = parts.join(', ');
     }
     const school = get(r, 'school');
+    // rituale: colonna apposita oppure "(rituale)" scritto nel tempo di lancio
+    const ritual = yes(get(r, 'ritual')) || /\britual/i.test(get(r, 'castTime'));
     const level = parseInt(get(r, 'level').replace(/\D/g, '') || '0', 10);
     out.push({
       name,
@@ -97,6 +100,7 @@ export function spellsFromCSV(text) {
       components,
       description: get(r, 'description'),
       classes: get(r, 'classes').toLowerCase().split(/[,;/]/).map((x) => x.trim()).filter(Boolean),
+      ...(ritual ? { ritual: true } : {}),
     });
   }
   if (!out.length) throw new Error(t('nessun incantesimo trovato nel file'));
@@ -172,8 +176,8 @@ export const sortSpells = (list) => [...list].sort((a, b) => a.level - b.level |
 
 /** Esporta in CSV (si può reimportare: stesse colonne lette da spellsFromCSV). */
 export function spellsToCSV(list) {
-  const cols = ['name', 'level', 'school', 'cast_time', 'range', 'duration', 'components', 'classes', 'description'];
+  const cols = ['name', 'level', 'school', 'cast_time', 'range', 'duration', 'components', 'ritual', 'classes', 'description'];
   const cell = (v) => { const t = String(v ?? ''); return /[",\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t; };
-  const rows = list.map((s) => [s.name, s.level, s.school, s.castTime, s.range, s.duration, s.components, (s.classes || []).join(', '), s.description].map(cell).join(','));
+  const rows = list.map((s) => [s.name, s.level, s.school, s.castTime, s.range, s.duration, s.components, s.ritual ? 'yes' : '', (s.classes || []).join(', '), s.description].map(cell).join(','));
   return [cols.join(','), ...rows].join('\n') + '\n';
 }

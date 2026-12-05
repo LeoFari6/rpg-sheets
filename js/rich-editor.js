@@ -8,7 +8,7 @@ import { t as tr } from './i18n.js';
 import { richText, editTableDialog, parseTable, tableToText } from './richtext.js';
 import { IMG_LINE, addImageFromFile } from './images.js';
 import { TABLE_LINE } from './tables.js';
-import { linkText } from './links.js';
+import { linkText, isWebLink, webUrl } from './links.js';
 import { openSheetSearch } from './search.js';
 
 const BLOCK = /^(P|DIV|H[1-6]|UL|OL|LI|HR|BLOCKQUOTE|PRE|TABLE|FIGURE|SECTION|ARTICLE)$/;
@@ -16,8 +16,27 @@ const emptyPara = () => h('p', {}, h('br'));
 const imgLine = (id, cap, pct) => `![${String(cap || '').replace(/[\[\]\n]/g, '').trim()}](img:${id}${pct != null ? ` ${pct}%` : ''})`;
 
 // ---- dal testo salvato all'editor ------------------------------------------------
+const linkTitle = (target) => (isWebLink(target) ? tr('Pagina web: {url}', { url: target }) : tr('Collegamento a «{nome}»', { nome: target }));
 function linkChip(target, label) {
-  return h('a', { class: 'rt-link', href: '#', contenteditable: 'false', dataset: { target }, title: tr('Collegamento a «{nome}»', { nome: target }) }, label || target);
+  return h('a', { class: `rt-link${isWebLink(target) ? ' rt-web' : ''}`, href: '#', contenteditable: 'false', dataset: { target }, title: linkTitle(target) }, label || target);
+}
+
+/** Finestra per un collegamento a una pagina web: indirizzo e testo mostrato. Restituisce { url, label } o null. */
+async function askWeb({ url = '', label = '' } = {}) {
+  const u = h('input', { class: 'input', type: 'text', inputmode: 'url', autocomplete: 'url', autocapitalize: 'off', spellcheck: 'false', value: url, placeholder: 'https://…' });
+  const l = h('input', { class: 'input', type: 'text', value: label, placeholder: tr('Se vuoto, si vede l\'indirizzo') });
+  const field = (text, el) => h('label', { class: 'stack' }, h('span', { class: 'lbl' }, text), el);
+  for (;;) {
+    const ok = await modal({
+      title: tr('Collegamento a una pagina web'),
+      body: h('div', { class: 'stack gap' }, field(tr('Indirizzo'), u), field(tr('Testo mostrato'), l)),
+      actions: [{ label: tr('Annulla'), value: null }, { label: tr('Fatto'), value: true, cls: 'primary' }],
+    });
+    if (!ok) return null;
+    const href = webUrl(u.value);
+    if (href) return { url: href, label: l.value.replace(/[\[\]|\n]/g, ' ').replace(/\s+/g, ' ').trim() };
+    toast(tr('Indirizzo non valido: scrivilo come www.esempio.it o https://…'), 'error', 5000);
+  }
 }
 
 function lineEl(line) {
@@ -26,7 +45,9 @@ function lineEl(line) {
   if (!el) return emptyPara();
   el.querySelectorAll('a.rt-link').forEach((a) => {
     a.setAttribute('contenteditable', 'false');
-    a.title = tr('Collegamento a «{nome}»', { nome: a.dataset.target });
+    a.removeAttribute('target'); // mentre si scrive un tocco lo modifica, non lo apre
+    a.dataset.target = a.dataset.target || a.getAttribute('href');
+    a.title = linkTitle(a.dataset.target);
   });
   return el;
 }
@@ -147,9 +168,9 @@ function serialize(area) {
 /**
  * Editor visuale. opts: value, placeholder, onInput(testo), onBusy(sì/no) mentre una finestra
  * (tabella, collegamento, immagine) è aperta, extra = pulsanti in fondo alla barra (es. "Fatto"),
- * rows = altezza minima in righe. Restituisce { el, area, value, setValue(testo), focus(fine) }.
+ * rows = altezza minima in righe, links = false toglie il pulsante Collegamento. Restituisce { el, area, value, setValue(testo), focus(fine) }.
  */
-export function richEditor({ value = '', placeholder = '', onInput = () => {}, onBusy = () => {}, extra = null, rows = 4 } = {}) {
+export function richEditor({ value = '', placeholder = '', onInput = () => {}, onBusy = () => {}, extra = null, rows = 4, links = true } = {}) {
   const area = h('div', {
     class: 'rte-area', contenteditable: 'true', role: 'textbox', 'aria-multiline': 'true',
     spellcheck: 'true', 'data-placeholder': placeholder || tr('Scrivi qui…'), style: { minHeight: `${1.65 * rows + 1.3}em` },
@@ -311,14 +332,27 @@ export function richEditor({ value = '', placeholder = '', onInput = () => {}, o
     restore();
     const range = sel().rangeCount ? sel().getRangeAt(0).cloneRange() : null;
     const text = range && !range.collapsed ? range.toString().replace(/\s+/g, ' ').trim() : '';
-    // la scheda aperta (anche dalla finestra mobile, o con una finestra di modifica sopra)
-    const root = doc().querySelector('.sheet-main .sheet, .pip-root .sheet') || document.querySelector('.sheet-main .sheet');
-    if (!root) return;
-    const hit = await openSheetSearch(root, { pick: true, query: text });
+    // dove porta: una parte della scheda oppure una pagina web
+    const kind = await modal({
+      title: tr('Collegamento'),
+      body: h('p', {}, tr('Dove porta il collegamento?')),
+      actions: [{ label: tr('Annulla'), value: null }, { label: tr('Pagina web'), value: 'web' }, { label: tr('Parte della scheda'), value: 'sheet', cls: 'primary' }],
+    });
+    let target = '';
+    let label = '';
+    if (kind === 'web') {
+      const w = await askWeb({ label: text });
+      if (w) { target = w.url; label = w.label || text || w.url; }
+    } else if (kind === 'sheet') {
+      // la scheda aperta (anche dalla finestra mobile, o con una finestra di modifica sopra)
+      const root = doc().querySelector('.sheet-main .sheet, .pip-root .sheet') || document.querySelector('.sheet-main .sheet');
+      const hit = root && await openSheetSearch(root, { pick: true, query: text });
+      if (hit) { target = hit.name; label = text || hit.name; }
+    }
     area.focus({ preventScroll: true });
-    if (!hit) { restore(); return; }
+    if (!target) { restore(); return; }
     const r = range && inArea(range.startContainer) ? range : null;
-    const a = linkChip(hit.name, text || hit.name);
+    const a = linkChip(target, label);
     const after = doc().createTextNode(' ');
     if (r) {
       r.deleteContents();
@@ -337,13 +371,24 @@ export function richEditor({ value = '', placeholder = '', onInput = () => {}, o
   });
   // un tocco su un collegamento, mentre si scrive: dove porta, cambiarlo o toglierlo
   const editLink = (a) => busy(async () => {
+    const web = isWebLink(a.dataset.target);
     const r = await modal({
       title: tr('Collegamento'),
-      body: h('p', {}, tr('Porta a «{nome}» nella scheda.', { nome: a.dataset.target })),
-      actions: [{ label: tr('Togli'), value: 'remove', cls: 'danger' }, { label: tr('Annulla'), value: null }, { label: tr('Cambia'), value: 'change', cls: 'primary' }],
+      body: h('p', { class: web ? 'break-all' : null }, web ? tr('Apre la pagina {url}', { url: a.dataset.target }) : tr('Porta a «{nome}» nella scheda.', { nome: a.dataset.target })),
+      actions: [{ label: tr('Togli'), value: 'remove', cls: 'danger' }, { label: tr('Annulla'), value: null },
+        web ? { label: tr('Apri'), value: 'open' } : null, { label: tr('Cambia'), value: 'change', cls: 'primary' }].filter(Boolean),
     });
     if (r === 'remove') { a.replaceWith(doc().createTextNode(a.textContent)); emit(); return; }
+    if (r === 'open') { win().open(a.dataset.target, '_blank', 'noopener,noreferrer'); return; }
     if (r !== 'change') return;
+    if (web) {
+      const old = a.textContent === a.dataset.target ? '' : a.textContent;
+      const w = await askWeb({ url: a.dataset.target, label: old });
+      if (!w) return;
+      a.replaceWith(linkChip(w.url, w.label || w.url));
+      emit();
+      return;
+    }
     const root = doc().querySelector('.sheet-main .sheet, .pip-root .sheet') || document.querySelector('.sheet-main .sheet');
     const hit = root && await openSheetSearch(root, { pick: true, query: a.dataset.target });
     if (!hit) return;
@@ -365,8 +410,8 @@ export function richEditor({ value = '', placeholder = '', onInput = () => {}, o
     tool('rule', tr('Linea di separazione'), () => insertBlock(h('hr', { class: 'rt-hr' })), icon('rule')),
     tool('table', tr('Tabella'), addTable, icon('table')),
     tool('image', tr('Immagine'), addImage, icon('image')),
-    tool('link', tr('Collegamento a una parte della scheda'), addLink, icon('link')),
-  ];
+    links ? tool('link', tr('Collegamento (a una parte della scheda o a una pagina web)'), addLink, icon('link')) : null,
+  ].filter(Boolean);
   const bar = h('div', { class: 'rte-bar', role: 'toolbar', 'aria-label': tr('Formattazione') }, h('div', { class: 'rte-tools' }, tools), extra);
 
   // pulsanti accesi secondo il punto in cui si scrive
@@ -396,7 +441,55 @@ export function richEditor({ value = '', placeholder = '', onInput = () => {}, o
     const a = e.target.closest?.('a.rt-link');
     if (a && area.contains(a)) { e.preventDefault(); editLink(a); }
   });
+  // Backspace subito dopo un collegamento (o Canc subito prima): toglie solo il collegamento
+  // e lascia la parola normale, che poi si cancella come il resto del testo
+  const ZW = /^\u200b*$/;
+  const dig = (node, back) => {
+    while (node) {
+      if (node.nodeType === 3) { if (!ZW.test(node.data)) return null; node = back ? node.previousSibling : node.nextSibling; continue; }
+      if (node.nodeType !== 1) return null;
+      if (node.matches('a.rt-link')) return node;
+      if (BLOCK.test(node.tagName) || node.dataset.md) return null;
+      node = back ? node.lastChild : node.firstChild;
+    }
+    return null;
+  };
+  const linkNear = (back) => {
+    const s = sel();
+    if (!s.rangeCount || !s.isCollapsed) return null;
+    let n = s.anchorNode;
+    const o = s.anchorOffset;
+    if (!n || !area.contains(n)) return null;
+    if (n.nodeType === 3) {
+      if (!ZW.test(back ? n.data.slice(0, o) : n.data.slice(o))) return null;
+    } else {
+      const kid = back ? n.childNodes[o - 1] : n.childNodes[o];
+      if (kid) return dig(kid, back);
+    }
+    while (n && n !== area) {
+      const sib = back ? n.previousSibling : n.nextSibling;
+      if (sib) return dig(sib, back);
+      n = n.parentNode;
+      if (!n || n === area || BLOCK.test(n.tagName)) return null;
+    }
+    return null;
+  };
+  const unlink = (a, back) => {
+    const t = doc().createTextNode(a.textContent);
+    a.replaceWith(t);
+    const c = doc().createRange();
+    c.setStart(t, back ? t.length : 0);
+    c.collapse(true);
+    sel().removeAllRanges();
+    sel().addRange(c);
+    saved = c.cloneRange();
+    emit();
+  };
   area.addEventListener('keydown', (e) => {
+    if ((e.key === 'Backspace' || e.key === 'Delete') && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      const a = linkNear(e.key === 'Backspace');
+      if (a) { e.preventDefault(); unlink(a, e.key === 'Backspace'); return; }
+    }
     const mod = e.metaKey || e.ctrlKey;
     if (mod && !e.shiftKey && !e.altKey && (e.key === 'b' || e.key === 'i')) { e.preventDefault(); exec(e.key === 'b' ? 'bold' : 'italic'); }
   });

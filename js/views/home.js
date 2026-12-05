@@ -5,9 +5,12 @@ import { applyAccent } from '../theme.js';
 import { withImages, importImages } from '../images.js';
 import { t, tValues } from '../i18n.js';
 import { openSpellList } from './spell-list.js';
+import { classCount } from '../systems.js';
 import { openConditionList, loadCustomConditions } from '../conditions.js';
 import { loadSpells } from '../spells.js';
 import { openGeneralSettings, askCharacterOptions, nameTitle } from '../settings.js';
+import { listPdfs, addPdf, updatePdf, deletePdf } from '../pdfs.js';
+import { pdfHref, pdfRowContent } from './pdf.js';
 
 // personaggi visibili nella home prima di "Mostra tutti" (la scelta vale finché resti nell'app)
 const MAX_VISIBLE = 5;
@@ -48,7 +51,50 @@ export function renderHome(root) {
 
     h('section', { class: 'home-sec' },
       h('div', { class: 'home-sec-head' }, h('h2', {}, t('Schede'))),
-      h('div', { class: 'picks' }, builtins.map((s) => pickCard(s))))));
+      h('div', { class: 'picks' }, builtins.map((s) => pickCard(s)))),
+
+    pdfSection(root)));
+}
+
+// ---- PDF: manuali, regole della casa, mappe… da sfogliare (lettore in views/pdf.js) ----
+function pdfSection(root) {
+  const list = h('div', { class: 'pdf-list' });
+  const count = h('span', { class: 'count' });
+  const intro = h('p', { class: 'muted intro' }, t('Carica manuali, regole della casa o mappe in PDF per sfogliarli al tavolo. Restano salvati in questo browser.'));
+  const upload = async () => {
+    const file = await pickFile('application/pdf,.pdf');
+    if (!file) return;
+    toast(t('Carico «{nome}»…', { nome: file.name }));
+    try { await addPdf(file); toast(t('PDF caricato'), 'ok'); } catch (e) { toast(e.message, 'error', 6000); }
+    draw();
+  };
+  const row = (p) => h('article', { class: 'pdf-row' },
+    h('a', { href: pdfHref(p.id), class: 'pdf-link' }, ...pdfRowContent(p)),
+    menuButton([
+      { label: t('Rinomina'), icon: 'edit', onClick: async () => {
+        const input = h('input', { class: 'input', type: 'text', maxlength: 80, value: p.name });
+        const r = await modal({ title: t('Rinomina'), body: h('label', { class: 'stack' }, h('span', { class: 'lbl' }, t('Nome')), input),
+          actions: [{ label: t('Annulla'), value: null }, { label: t('Salva'), value: 'save', cls: 'primary' }] });
+        if (r === 'save' && input.value.trim()) { await updatePdf(p.id, { name: input.value.trim().slice(0, 80) }); draw(); }
+      } },
+      { label: t('Elimina'), icon: 'trash', danger: true, onClick: async () => {
+        if (!(await confirmDialog(t('Eliminare il PDF?'), t('"{nome}" verrà tolto da questo browser.', { nome: p.name }), t('Elimina'), true))) return;
+        await deletePdf(p.id); draw();
+      } },
+    ], { title: t('Azioni per {nome}', { nome: p.name }) }));
+  const draw = async () => {
+    let items = [];
+    try { items = await listPdfs(); } catch { /* archivio non disponibile (es. navigazione privata) */ }
+    count.textContent = items.length || '';
+    intro.hidden = !!items.length;
+    list.replaceChildren(
+      ...items.map(row),
+      h('button', { type: 'button', class: 'pdf-add', onclick: upload }, icon('upload'), h('span', {}, t('Carica PDF'))));
+  };
+  draw();
+  return h('section', { class: 'home-sec' },
+    h('div', { class: 'home-sec-head' }, h('h2', {}, t('Manuali e PDF')), count),
+    intro, list);
 }
 
 // Scheda inclusa da scegliere: un tocco crea un nuovo personaggio con quella scheda.
@@ -91,11 +137,11 @@ function pickCard(s) {
 
 function subtitle(c, sys) {
   if (!sys) return t('Modello mancante');
-  // multiclasse: le due classi e il livello totale (es. "Stregone / Warlock · Livello 7")
+  // multiclasse: le classi e il livello totale (es. "Stregone / Warlock · Livello 7")
   const has = (k) => allFields(sys).some((f) => f.key === k);
   if (has('multiclasse') && has('livello_tot') && c.values.multiclasse) {
     const e = new Engine(sys, c.values);
-    const classes = [c.values.classe, c.values.classe_2].map((x) => String(x ?? '').trim()).filter(Boolean).map((x) => tValues(x));
+    const classes = Array.from({ length: classCount(c.values) }, (_, i) => c.values[i ? `classe_${i + 1}` : 'classe']).map((x) => String(x ?? '').trim()).filter(Boolean).map((x) => tValues(x));
     const tot = e.safe(() => e.resolve('livello_tot'));
     return [classes.join(' / '), tot.ok && tot.value ? `${t('Livello')} ${tot.value}` : ''].filter(Boolean).join(' · ');
   }

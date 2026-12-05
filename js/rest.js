@@ -4,6 +4,7 @@ import { interpolate } from './formula.js';
 import { h, modal, icon, toast } from './ui.js';
 import { t, tValues } from './i18n.js';
 import { effectList } from './effects.js';
+import { classCount } from './systems.js';
 
 /**
  * Righe del riepilogo per le modifiche `changes` di applyRest (valori prima: `values`).
@@ -30,8 +31,8 @@ export function describeRest(system, values, changes) {
     } else if (f.type === 'dots' && /^slot/.test(key)) {
       // slot: i pallini accesi sono quelli usati → si mostrano quelli disponibili
       const max = num(before, () => before.max(f));
-      const [, two, lvl] = /^slot(2?)_(\d)$/.exec(key) || [];
-      const cls = values.multiclasse ? tValues(String((two ? values.classe_2 : values.classe) || '')) : '';
+      const [, cn, lvl] = /^slot(\d?)_(\d)$/.exec(key) || [];
+      const cls = values.multiclasse ? tValues(String(values[cn ? `classe_${cn}` : 'classe'] || '')) : '';
       const name = lvl ? t('Slot di {liv}', { liv: t('{n}° livello', { n: Number(lvl) }) }) + (cls ? ` · ${cls}` : '') : label(f);
       add({ label: name, from: max - Math.min(max, num(before, () => before.value(f))), to: max - Math.min(max, num(after, () => after.value(f))), hint: t('disponibili') });
     } else if (f.type === 'number' || f.type === 'dots') {
@@ -84,8 +85,9 @@ export function hitDicePools(system, values) {
   const e = new Engine(system, values);
   const fields = new Map(allFields(system).map((f) => [f.key, f]));
   const val = (fn) => { const r = e.safe(fn); return r.ok ? r.value : null; };
-  const pools = [['dv', 'tipo_dv', values.classe], ['dv_2', 'tipo_dv_2', values.classe_2]]
-    .filter(([key]) => fields.has(key) && (key === 'dv' || values.multiclasse))
+  // un gruppo di dadi vita per classe (la 1ª sempre, le altre col multiclasse)
+  const pools = Array.from({ length: classCount(values) }, (_, i) => (i ? [`dv_${i + 1}`, `tipo_dv_${i + 1}`, values[`classe_${i + 1}`]] : ['dv', 'tipo_dv', values.classe]))
+    .filter(([key]) => fields.has(key))
     .map(([key, dieKey, cls]) => ({
       key, cls: String(cls || '').trim(),
       die: Number(String(val(() => e.resolve(dieKey)) || 'd8').replace(/\D/g, '')) || 8,

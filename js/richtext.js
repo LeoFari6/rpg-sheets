@@ -10,7 +10,7 @@ import { h, icon, modal, confirmDialog, uiDoc } from './ui.js';
 import { t as tr } from './i18n.js';
 import { IMG_LINE, IMG_MIN, cachedImageUrl, imageUrl } from './images.js';
 import { TABLE_LINE, SEP_LINE, splitRow, parseTable, tableToText, MAX_TABLE_ROWS, MAX_TABLE_COLS } from './tables.js';
-import { LINK_SPLIT, LINK_ONE, parseLink, stripLinks } from './links.js';
+import { LINK_SPLIT, LINK_ONE, parseLink, stripLinks, isWebLink } from './links.js';
 
 export { parseTable, tableToText, replaceTable } from './tables.js';
 export { linkText } from './links.js';
@@ -27,6 +27,8 @@ export function richText(text, opts = {}) {
     const m = LINK_ONE.exec(p);
     if (!m) return p;
     const { label, target } = parseLink(m[1]);
+    // pagina web: si apre in un'altra scheda del browser
+    if (isWebLink(target)) return h('a', { class: 'rt-link rt-web', href: target, dataset: { target }, target: '_blank', rel: 'noopener noreferrer', title: tr('Apre {url}', { url: target }) }, label);
     return h('a', { class: 'rt-link', href: '#', dataset: { target }, title: tr('Vai a «{nome}» nella scheda', { nome: target }) }, label);
   });
   const italic = (s) => s.split(/(\*[^*\s][^*]*\*)/).flatMap((p) => (/^\*[^*\s][^*]*\*$/.test(p) ? [h('em', {}, links(p.slice(1, -1)))] : links(p)));

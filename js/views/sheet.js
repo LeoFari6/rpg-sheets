@@ -7,6 +7,7 @@ import { applyAccent, pickAccent } from '../theme.js';
 import { applyBackground } from '../backgrounds.js';
 import { openSheetSearch, reveal } from '../search.js';
 import { openSpellList } from './spell-list.js';
+import { openPdfPicker } from './pdf.js';
 import { withImages } from '../images.js';
 import { openImageViewer } from '../richtext.js';
 import { t, tValues } from '../i18n.js';
@@ -74,7 +75,7 @@ const LOCK_FREE = [
   '.f-resource', '.f-dots', '.f-deathsaves', '.f-hitdice', '.f-resources', '.f-checkbox', // PF, slot, tiri morte, dadi vita, risorse, ispirazione
   '.sec[data-sec="monete"]', 'td[data-label="Qtà"]', // monete e quantità degli oggetti
   '.feat-toggle', '.uses-btn', '.cast-btn', '.note-btn', // aprire i privilegi, usi, lancio, note
-  '.ctr-row', '.comp-toggle', '.comp-pf', // contatori liberi, aprire i compagni e i loro PF
+  '.ctr-row', '.comp-toggle', '.comp-pf', '.comp-more', '.comp-heal', // contatori liberi, aprire i compagni, i loro PF e le creature uguali
   '.rt-link', // collegamenti nei testi
   '.eff-tag', // etichetta di una statistica cambiata da effetti: apre l'effetto
   '.sec-head', '.lgroup-head', '.tabs', '.status-bar', '.pip-bar', // navigazione e barra di partita
@@ -85,7 +86,9 @@ const isLocked = (el) => !!el?.closest?.('.sheet') && (!el.closest(LOCK_FREE) ||
 function guardLock(root) {
   let hint = 0;
   const say = () => { if (Date.now() - hint > 4000) { hint = Date.now(); toast(t('Scheda bloccata: tocca il lucchetto in alto per modificarla')); } };
-  const stop = (e) => { if (!isLocked(e.target)) return; e.preventDefault(); e.stopImmediatePropagation(); say(); };
+  // casella contornata da un effetto: il tocco fuori dai valori apre l'effetto anche a scheda bloccata
+  const effBox = (e) => e.type === 'click' && e.target.closest?.('.f.tile.has-eff, .has-eff .stat-box, .has-eff .skill-row') && !e.target.closest('input, select, textarea, button, a, [tabindex]');
+  const stop = (e) => { if (!isLocked(e.target) || effBox(e)) return; e.preventDefault(); e.stopImmediatePropagation(); say(); };
   for (const type of ['click', 'beforeinput', 'paste', 'drop', 'change']) root.addEventListener(type, stop, true);
   root.addEventListener('focusin', (e) => {
     if (!isLocked(e.target) || !e.target.matches('input, select, textarea, [contenteditable]')) return;
@@ -428,6 +431,7 @@ export function renderCharacter(root, id) {
     // Cerca: pulsante tondo fisso in basso a destra, resta lì cambiando tab e scorrendo
     const find = h('button', { type: 'button', class: 'pip-find', title: t('Cerca nella scheda'), 'aria-label': t('Cerca nella scheda'), onclick: () => openSheetSearch(compact.el) }, icon('search'));
     doc.body.replaceChildren(pipRoot, find);
+    compact.refresh(); // ora che è nella finestra mobile: misure giuste subito (es. numeri degli effetti)
     if (locked) guardLock(pipRoot);
     pip.view = { sheet: compact, status: pipStatus };
     fitPip(win);
@@ -503,7 +507,12 @@ export function renderCharacter(root, id) {
     let changed = false;
     if (JSON.stringify(draft.options) !== JSON.stringify(cur()?.options || {})) { store.updateCharacter(c.id, { options: draft.options }); changed = true; }
     for (const f of toggles) {
-      if ((draft.values[f.key] || undefined) !== (cur()?.values[f.key] || undefined)) { store.setValue(c.id, f.key, draft.values[f.key] || undefined); changed = true; }
+      // false resta salvato se l'opzione è accesa di predefinito; altrimenti spenta = niente.
+      // Le scelte (select) si salvano solo se diverse dal predefinito
+      const norm = f.type === 'select'
+        ? (v) => (v === undefined || v === null || String(v) === String(f.default ?? '') ? undefined : String(v))
+        : (v) => (v === false && f.default ? false : v || undefined);
+      if (norm(draft.values[f.key]) !== norm(cur()?.values[f.key])) { store.setValue(c.id, f.key, norm(draft.values[f.key])); changed = true; }
     }
     if (draft.values._effetti === undefined && cur()?.values._effetti) { store.setValue(c.id, '_effetti', undefined); changed = true; }
     const themeChanged = general.theme !== themeBefore;
@@ -586,6 +595,9 @@ export function renderCharacter(root, id) {
   };
 
 
+  // manuali e PDF caricati (voce del menu ⋯): "indietro" nel lettore torna qui
+  const pdfBack = `c/${encodeURIComponent(c.id)}`;
+
   const header = h('header', { class: `topbar sheet-top${sys.theme ? ` ${sys.theme}` : ''}${locked ? ' locked' : ''}` },
     h('a', { href: '#/', class: 'btn ghost sq', 'aria-label': t('Indietro'), title: t('Tutti i personaggi') }, icon('back')),
     h('div', { class: 'title-wrap' }, portrait, nameInput, h('span', { class: 'chip' }, t(sys.name))),
@@ -604,6 +616,7 @@ export function renderCharacter(root, id) {
         canRest ? { label: t('Riposo lungo'), icon: 'moon', onClick: () => rest('lungo') } : null,
         usesSpellList ? { label: t('Elenco incantesimi'), icon: 'book', onClick: () => openSpellList(sys.id) } : null,
         sys.status ? { label: t('Elenco condizioni'), icon: 'list', onClick: async () => { await openConditionList(sys.id); updateStatus(); } } : null,
+        { label: t('Manuali e PDF'), icon: 'file', onClick: () => openPdfPicker(pdfBack) },
         { label: locked ? t('Sblocca la scheda') : t('Blocca la scheda'), icon: locked ? 'unlock' : 'lock', onClick: toggleLock },
         { label: t('Colore della scheda'), icon: 'palette', onClick: chooseColor },
         { label: t('Impostazioni'), icon: 'gear', onClick: openSettings },

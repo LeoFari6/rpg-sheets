@@ -7,6 +7,7 @@ import { allFields, hasWeight, weightEnabled } from './engine.js';
 import { applyTheme } from './theme.js';
 import { keepAwake, awakeSupported, isPhone } from './device.js';
 import { BACKGROUNDS } from './backgrounds.js';
+import { storageSection } from './storage.js';
 
 /** Riga con icona, titolo, spiegazione e interruttore. */
 export const switchRow = ({ ico, title, text, on, disabled, onChange }) => h('label', { class: `set-row${disabled ? ' off' : ''}` },
@@ -68,7 +69,8 @@ export function saveGeneral(draft) {
 }
 
 // caselle del modello che si scelgono dalle impostazioni (es. seconda classe)
-export const toggleFieldsOf = (sys) => allFields(sys).filter((f) => f.menu && f.type === 'checkbox');
+// opzioni del personaggio che stanno nelle impostazioni, non nella scheda: interruttori (checkbox) e scelte tra pochi valori (select)
+export const toggleFieldsOf = (sys) => allFields(sys).filter((f) => f.menu && (f.type === 'checkbox' || f.type === 'select'));
 
 // anteprima di uno sfondo (vuota per "Nessuno"); i tematici si vedono con i loro colori
 const bgThumb = (b) => {
@@ -117,12 +119,44 @@ export function characterRows(sys, { get, setOpt, setValue, background = false, 
   // compagni: titolo e testo vengono dalla scheda (es. "Compagni e droni" in Cyberpunk RED)
   const compField = allFields(sys).find((f) => f.type === 'companions' && f.variant !== 'forms');
   const compSec = compField && (sys.sections || []).find((s) => (s.fields || []).includes(compField));
+  // opzioni che si possono attivare solo se ne è accesa un'altra (menuNeeds, es. slot separati → multiclasse)
+  const toggles = toggleFieldsOf(sys);
+  const toggleRows = new Map();
+  const isOn = (f) => !!(get().values[f.key] ?? f.default);
+  const refreshNeeds = () => {
+    for (const f of toggles) {
+      if (!f.menuNeeds) continue;
+      const row = toggleRows.get(f.key);
+      const need = toggles.find((x) => x.key === f.menuNeeds);
+      const off = need ? !isOn(need) : false;
+      row.classList.toggle('off', off);
+      row.querySelectorAll('input, button').forEach((el) => { el.disabled = off; });
+      // spegnendo l'opzione da cui dipende, si spegne anche lei (es. senza multiclasse niente slot separati);
+      // le scelte (es. numero di classi) restano com'erano, per quando la si riaccende
+      const input = row.querySelector('input');
+      if (input && off && isOn(f)) { input.checked = false; setValue(f.key, f.default ? false : undefined); }
+    }
+  };
+  for (const f of toggles) {
+    // scelta tra pochi valori (es. numero di classi: 2, 3, 4)
+    if (f.type === 'select') {
+      const cur = String(get().values[f.key] ?? f.default ?? '');
+      toggleRows.set(f.key, segRow({
+        ico: f.settingIcon || 'list', title: t(f.settingLabel || f.label), text: f.settingText ? t(f.settingText) : null,
+        choices: (f.options || []).map((o) => [String(o), t(String(o))]), current: cur,
+        onPick: (v) => setValue(f.key, v === String(f.default ?? '') ? undefined : v),
+      }));
+      continue;
+    }
+    toggleRows.set(f.key, switchRow({
+      ico: f.settingIcon || 'plus', title: t(f.settingLabel || f.label), text: f.settingText ? t(f.settingText) : null,
+      on: isOn(f),
+      onChange: (on) => { setValue(f.key, on === !!f.default ? undefined : on); refreshNeeds(); }, // si salva solo se diversa dal predefinito
+    }));
+  }
+  refreshNeeds();
   return [
-    ...toggleFieldsOf(sys).map((f) => switchRow({
-      ico: 'plus', title: t(f.settingLabel || f.label), text: f.settingText ? t(f.settingText) : null,
-      on: !!(get().values[f.key] ?? f.default),
-      onChange: (on) => setValue(f.key, on || undefined),
-    })),
+    ...toggleRows.values(),
     // caselle che possono diventare un contatore (es. ispirazione)
     ...allFields(sys).filter((f) => f.counterOption).map((f) => switchRow({
       ico: 'list', title: t(f.counterLabel || f.label),
@@ -142,7 +176,7 @@ export function characterRows(sys, { get, setOpt, setValue, background = false, 
       on: !get().options.noAutoKO, onChange: (on) => setOpt('noAutoKO', !on),
     }) : null,
     sys.status ? switchRow({
-      ico: 'wand', title: t('Effetti'),
+      ico: 'spark', title: t('Effetti'),
       text: t(sys.effects?.settingText || 'Cosa fanno, quanto durano, come cambiano le statistiche.'),
       on: !!get().options.effects, onChange: async (on) => {
         // spegnendoli, gli effetti attivi si tolgono (altrimenti cambierebbero le statistiche di nascosto)
@@ -176,6 +210,11 @@ export function characterRows(sys, { get, setOpt, setValue, background = false, 
       ico: 'weight', title: t('Peso e ingombro'),
       text: t('Peso degli oggetti e capacità di carico.'),
       on: weightEnabled(get().options), onChange: (on) => setOpt('weight', on),
+    }) : null,
+    allFields(sys).some((f) => f.needs === 'attunement' || f.columns?.some((c) => c.needs === 'attunement')) ? switchRow({
+      ico: 'check', title: t('Sintonia degli oggetti magici'),
+      text: t('Casella "Sint." nell\'inventario e conteggio degli oggetti in sintonia.'),
+      on: !!get().options.attunement, onChange: (on) => setOpt('attunement', on),
     }) : null,
     background ? backgroundRow(get().options.background, (id) => { const o = get().options; if (id) o.background = id; else delete o.background; onBackground?.(id); }) : null,
   ].filter(Boolean);
@@ -214,6 +253,8 @@ export async function openGeneralSettings({ files = [], lists = [] } = {}) {
       h('div', { class: 'set-group-btns' }, g.items.map((it) => h('button', { type: 'button', class: 'set-chipbtn', onclick: () => later(it.fn) }, icon(it.ico), h('span', {}, it.label)))))),
     files.length ? h('h3', { class: 'set-h' }, t('File e backup')) : '',
     files.length ? h('div', { class: 'set-acts' }, files.map((a) => actionButton(later, a.ico, a.label, a.fn, a.now))) : '',
+    // spazio usato in questo browser e cosa si può liberare
+    h('h3', { class: 'set-h' }, t('Archiviazione')), storageSection(),
     h('p', { class: 'muted small set-note' }, t('Le opzioni di ogni personaggio (seconda classe, effetti a tempo…) sono nelle impostazioni della sua scheda.')));
   await modal({ title: t('Impostazioni'), body, outside: true, cls: 'settings', actions: SETTINGS_ACTIONS() });
   if (saveGeneral(draft)) return; // lingua cambiata: la pagina si ricarica

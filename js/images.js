@@ -77,12 +77,30 @@ export function unusedFiles(keys, characters, now = Date.now()) {
  * (tolti da un testo, personaggio eliminato…). Tiene quelli creati nell'ultimo giorno
  * (si possono ancora recuperare con Annulla). Restituisce quanti file ha eliminato.
  */
-export async function cleanUnusedFiles(characters) {
+export async function cleanUnusedFiles(characters, now = Date.now()) {
   const keys = (await run('readonly', (s) => s.getAllKeys())) || [];
-  const unused = unusedFiles(keys, characters);
+  const unused = unusedFiles(keys, characters, now);
   if (unused.length) await run('readwrite', (s) => { unused.forEach((k) => s.delete(k)); });
   return unused.length;
 }
+
+/** Peso di ogni file dell'archivio: Map id → byte (per la sezione Archiviazione). */
+export async function fileSizes() {
+  const d = await db();
+  return new Promise((resolve, reject) => {
+    const out = new Map();
+    const req = d.transaction(STORE, 'readonly').objectStore(STORE).openCursor();
+    req.onsuccess = () => {
+      const cur = req.result;
+      if (!cur) { resolve(out); return; }
+      out.set(String(cur.key), cur.value?.size || 0);
+      cur.continue();
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+/** Svuota l'archivio di immagini e audio (solo per "Elimina tutti i dati"). */
+export const clearImages = () => run('readwrite', (s) => s.clear());
 
 // indirizzi già pronti (per mostrare subito le immagini già caricate, anche in stampa)
 const urls = new Map();

@@ -29,6 +29,8 @@ const featureSection = (id, title, tab, extra = {}) => ({
 const inventoryColumns = (weightLabel) => [
   { key: 'oggetto', label: 'Oggetto', type: 'text', width: 3, emoji: 'icona' }, // emoji facoltativa a sinistra
   { key: 'note', label: 'Note', type: 'notes' },
+  // oggetto magico con cui si è in sintonia: si contano sotto l'inventario (nessun limite imposto)
+  { key: 'sint', label: 'Sint.', type: 'checkbox', title: 'Sintonizzato (oggetto magico)', needs: 'attunement' },
   { key: 'qta', label: 'Qtà', type: 'number', size: 4.2 },
   { key: 'peso', label: weightLabel, type: 'number', weight: true, size: 6 },
   { key: 'tot', label: 'Totale', type: 'computed', formula: '@row.qta * @row.peso', weight: true, size: 5.5 },
@@ -44,6 +46,33 @@ const CASTING = {
   Saggezza: ['Chierico', 'Druido', 'Ranger', 'Monaco'],
   Carisma: ['Bardo', 'Paladino', 'Stregone', 'Warlock'],
 };
+// ---- multiclasse: fino a 4 classi --------------------------------------------
+// La 1ª classe usa i campi di sempre (classe, livello, slot_1…), le altre hanno il numero:
+// classe_2, livello_2, slot2_1… La 3ª e la 4ª ci sono solo col multiclasse e "Numero di classi" ≥ 3/4.
+export const MAX_CLASSES = 4;
+const CLASS_NS = [1, 2, 3, 4];
+const sfxOf = (n) => (n === 1 ? '' : `_${n}`);
+const clsKeyOf = (n) => (n === 1 ? 'classe' : `classe_${n}`);
+const lvlKeyOf = (n) => (n === 1 ? 'livello' : `livello_${n}`);
+const slotPrefixOf = (n) => (n === 1 ? 'slot' : `slot${n}`);
+// quando la classe n c'è (la 1ª sempre)
+const activeIf = (n) => (n === 1 ? undefined : n === 2 ? '@multiclasse' : `@multiclasse && @n_classi >= ${n}`);
+const activeNum = (n) => (n === 1 ? '1' : `if(${activeIf(n)}, 1, 0)`);
+// nome della classe n nei titoli (es. "Mago", oppure "3ª classe" se non è scritta)
+const clsNameOf = (n) => `if(@${clsKeyOf(n)} == "", "${n}ª classe", @${clsKeyOf(n)})`;
+const clsTag = (n) => (n === 1 ? '{if(@multiclasse, concat(" · ", if(@classe == "", "1ª classe", @classe)), "")}' : `{concat(" · ", ${clsNameOf(n)})}`);
+// campi della classe n (dalla 2ª): classe, livello e sottoclasse
+const classFields = (n) => {
+  const ord = ['', '', 'seconda', 'terza', 'quarta'][n];
+  return [
+    { key: clsKeyOf(n), label: `${ord[0].toUpperCase()}${ord.slice(1)} classe`, ...(n === 4 ? { cls: 'f-col2' } : {}), type: 'text', suggestions: DND_CLASSES, placeholder: 'Scegli o scrivi (homebrew)', showIf: activeIf(n) },
+    { key: lvlKeyOf(n), label: `Livello ${ord} classe`, type: 'number', default: 1, showIf: activeIf(n) },
+    { key: `sottoclasse_${n}`, label: `Sottoclasse ${ord} classe`, type: 'text', showIf: activeIf(n) },
+  ];
+};
+/** Quante classi ha il personaggio (1 senza multiclasse, poi 2–4). */
+export const classCount = (values) => (values?.multiclasse ? Math.min(MAX_CLASSES, Math.max(2, Math.floor(Number(values.n_classi) || 2))) : 1);
+
 const isClass = (key, list) => list.map((c) => `@${key} == "${c}"`).join(' || ');
 // Nome della caratteristica scelta in automatico dalla classe (Intelligenza se non è riconosciuta).
 const autoAbility = (key) => `if(${isClass(key, CASTING.Saggezza)}, "Saggezza", if(${isClass(key, CASTING.Carisma)}, "Carisma", "Intelligenza"))`;
@@ -55,18 +84,16 @@ const HIT_DIE = {
   d6: ['Mago', 'Stregone'],
 };
 function hitDiceFields(n) {
-  const sfx = n === 1 ? '' : `_${n}`;
-  const cls = n === 1 ? 'classe' : 'classe_2';
-  const lvl = n === 1 ? 'livello' : 'livello_2';
+  const sfx = sfxOf(n);
+  const cls = clsKeyOf(n);
+  const lvl = lvlKeyOf(n);
   const known = isClass(cls, Object.values(HIT_DIE).flat());
   const classDie = (fallback) => Object.entries(HIT_DIE).reduceRight((rest, [d, list]) => `if(${isClass(cls, list)}, "${d}", ${rest})`, fallback);
   const byClass = classDie(`@dado_hb${sfx}`);
   // il dado scelto a mano vale per la classe con cui è stato scelto (dado_hb_cls): cambiando
   // classe si torna al dado della classe; per le classi homebrew vale sempre la scelta
   const die = `if(@dado_hb_cls${sfx} == @${cls} && @${cls} != "", @dado_hb${sfx}, ${byClass})`;
-  const name = n === 1
-    ? '{if(@multiclasse, concat(" · ", if(@classe == "", "1ª classe", @classe)), "")}'
-    : '{concat(" · ", if(@classe_2 == "", "2ª classe", @classe_2))}';
+  const name = clsTag(n);
   return {
     // campi nascosti: si vedono e si modificano nel riquadro "Dadi vita" (tipo hitdice)
     fields: [
@@ -85,12 +112,12 @@ function hitDiceFields(n) {
       choiceAuto: `@dado_classe${sfx}`, // scegliendo il dado della classe si torna all'automatico
       maxKey: `dv_tot${sfx}`, auto: `@${lvl}`, // massimo modificabile; vuoto = livello della classe
       changed: `(${known}) && @dado_hb_cls${sfx} == @${cls} && @dado_hb${sfx} != @dado_classe${sfx}`, // dado diverso da quello della classe
-      name: n === 1 ? '@classe' : 'if(@classe_2 == "", "2ª classe", @classe_2)',
-      showIf: n === 1 ? undefined : '@multiclasse',
+      name: n === 1 ? '@classe' : clsNameOf(n),
+      showIf: activeIf(n),
     },
   };
 }
-const HD = [hitDiceFields(1), hitDiceFields(2)];
+const HD = CLASS_NS.map(hitDiceFields);
 
 const slotKeys = (n) => SLOT_MAX.map((_, i) => `slot${n === 1 ? '' : n}_${i + 1}`);
 
@@ -114,12 +141,12 @@ const SPELLCASTER_TYPE = {
   nessuno: ['Barbaro', 'Monaco'],
 };
 
-// Campi di appoggio (nascosti) e formule degli slot per la classe n (1 o 2).
+// Campi di appoggio (nascosti) e formule degli slot per la classe n (1–4).
 // ed = '2014' o '2024' (nel 2024 Paladino e Ranger hanno gli slot già dal 1° livello).
 function casterFields(n, ed = '2014') {
-  const sfx = n === 1 ? '' : `_${n}`;
-  const cls = n === 1 ? 'classe' : 'classe_2';
-  const L = `min(@${n === 1 ? 'livello' : 'livello_2'}, 20)`;
+  const sfx = sfxOf(n);
+  const cls = clsKeyOf(n);
+  const L = `min(@${lvlKeyOf(n)}, 20)`;
   const tipo = `@tipo_inc${sfx}`;
   const typeFormula = Object.entries(SPELLCASTER_TYPE).reduceRight(
     (rest, [name, list]) => `if(${isClass(cls, list)}, "${name}", ${rest})`, '"libero"');
@@ -128,8 +155,27 @@ function casterFields(n, ed = '2014') {
   const pactCount = `if(${L} < 1, 0, if(${L} < 2, 1, if(${L} < 11, 2, if(${L} < 17, 3, 4))))`;
   const arcanum = `if(${L} >= 17, 9, if(${L} >= 15, 8, if(${L} >= 13, 7, if(${L} >= 11, 6, 0))))`;
   const column = (k) => FULL_CASTER.map((row) => row[k - 1] || 0).join(', ');
+  // Slot uniti nel multiclasse: si sommano le classi che hanno già slot propri, se sono almeno due (il patto
+  // non ne ha: resta a parte). Vanno nella sezione della prima di loro (slot_host), le altre non ne mostrano.
+  // Livello da incantatore multiclasse: livelli pieni + metà (Paladino e Ranger: per difetto nel 2014, per
+  // eccesso nel 2024) + metà per eccesso (Artefice) + un terzo per difetto (Guerriero, Ladro).
+  const contrib = (m) => {
+    const t = `@tipo_inc${sfxOf(m)}`;
+    const Lm = `min(@${lvlKeyOf(m)}, 20)`;
+    return `if(${t} == "pieno", ${Lm}, if(${t} == "mezzo", ${ed === '2024' ? 'ceil' : 'floor'}(${Lm} / 2), if(${t} == "artefice", ceil(${Lm} / 2), if(${t} == "terzo", floor(${Lm} / 3), 0))))`;
+  };
+  // la classe m entra negli slot uniti se ha slot propri, oppure se è homebrew ("libero"): una classe homebrew
+  // non ha una sua sezione di slot ma usa quelli condivisi (senza aggiungere livelli: il numero si cambia a mano)
+  const part = (m) => `if(${m === 1 ? '' : `${activeIf(m)} && `}(@liv_inc${sfxOf(m)} > 0 || @tipo_inc${sfxOf(m)} == "libero"), 1, 0)`;
+  const shared = n === 1 ? [
+    { key: 'slot_uniti_on', label: 'Slot uniti', type: 'computed', hidden: true, formula: `if(@multiclasse && !@slot_separati && ${CLASS_NS.map(part).join(' + ')} >= 2, 1, 0)` },
+    { key: 'slot_host', label: 'Classe con gli slot uniti', type: 'computed', hidden: true, formula: `if(${part(1)}, 1, if(${part(2)}, 2, if(${part(3)}, 3, 4)))` },
+    { key: 'liv_inc_multi', label: 'Livello da incantatore multiclasse', type: 'computed', hidden: true, formula: `min(${CLASS_NS.map((m) => `${activeNum(m)} * ${contrib(m)}`).join(' + ')}, 20)` },
+  ] : [];
+  const own = (k) => `if(${tipo} == "libero", ${SLOT_MAX[k - 1]}, if(${tipo} == "patto", if(${pactLevel} == ${k}, ${pactCount}, 0), pick(@liv_inc${sfx}, ${column(k)})))`;
   return {
     hidden: [
+      ...shared,
       // "libero" = classe homebrew o non indicata: tutto visibile, come una scheda libera
       { key: `tipo_inc${sfx}`, label: 'Tipo di incantatore', type: 'computed', hidden: true, formula: typeFormula },
       {
@@ -141,31 +187,56 @@ function casterFields(n, ed = '2014') {
         formula: `if(${tipo} == "libero", 9, if(${tipo} == "patto", max(${pactLevel}, ${arcanum}), pick(@liv_inc${sfx}, ${FULL_CASTER.map((r) => r.length).join(', ')})))`,
       },
     ],
-    slotMax: (k) => `if(${tipo} == "libero", ${SLOT_MAX[k - 1]}, if(${tipo} == "patto", if(${pactLevel} == ${k}, ${pactCount}, 0), pick(@liv_inc${sfx}, ${column(k)})))`,
+    // slot uniti: tutti nella classe "ospite", le altre che li condividono non ne mostrano
+    // (solo classi homebrew: livello multiclasse 0 → tutti i livelli, come una scheda libera)
+    slotMax: (k) => `if(@slot_uniti_on && ${part(n)}, if(@slot_host == ${n}, if(@liv_inc_multi > 0, pick(@liv_inc_multi, ${column(k)}), ${SLOT_MAX[k - 1]}), 0), ${own(k)})`,
+    part: part(n),
     groups: [
       { value: 0, label: 'Trucchetti' }, // sempre visibili, per ogni classe
       ...SLOT_MAX.map((_, i) => ({ value: i + 1, label: `Livello ${i + 1}`, showIf: `@liv_max_inc${sfx} >= ${i + 1}` })),
     ],
-    sectionShowIf: n === 1 ? undefined : '@multiclasse',
+    sectionShowIf: activeIf(n),
+  };
+}
+
+// Slot incantesimo di una classe, in una sezione a parte in cima alla tab Incantesimi (sempre sott'occhio):
+// una scheda per livello con i pallini. Con gli slot uniti c'è solo quella della classe che li ospita
+// ("condivisi"); le classi che restano a parte (es. Warlock) hanno la loro.
+function slotSection(n) {
+  const caster = casterFields(n);
+  const p = slotPrefixOf(n);
+  const any = SLOT_MAX.map((_, i) => `@${p}_${i + 1}_max`).join(' + ') + ' > 0';
+  const shared = `@slot_uniti_on && @slot_host == ${n}`;
+  return {
+    id: `slot_inc${sfxOf(n)}`,
+    title: n === 1
+      ? `Slot incantesimo{if(${shared}, " · condivisi", if(@multiclasse, concat(" · ", if(@classe == "", "1ª classe", @classe)), ""))}`
+      : `Slot incantesimo{if(${shared}, " · condivisi", concat(" · ", ${clsNameOf(n)}))}`,
+    tab: 'Incantesimi', columns: 9,
+    editMax: 'Numero di slot', // pulsante per cambiare a mano quanti slot ha ogni livello
+    showIf: n === 1 ? any : `${activeIf(n)} && ${any}`,
+    fields: SLOT_MAX.map((_, i) => {
+      const key = `${p}_${i + 1}`;
+      // quanti pallini dipende da classe e livello; si vedono solo i livelli sbloccati (a mano al massimo 9)
+      return { key, label: `Slot ${i + 1}°`, short: `${i + 1}°`, card: true, type: 'dots', max: caster.slotMax(i + 1), maxLimit: 9, showIf: `@${key}_max > 0` };
+    }),
   };
 }
 
 // Sezioni da incantatore per una classe. Con il multiclasse ogni classe ha
-// caratteristica, CD, slot ed elenco propri: gli slot non sono condivisi.
+// caratteristica, CD ed elenco propri; gli slot si uniscono (vedi casterFields) tranne con l'opzione
+// "slot separati", e quelli del patto (Warlock) restano sempre a parte.
 function spellcasting(n, ed = '2014') {
-  const sfx = n === 1 ? '' : `_${n}`;
-  const cls = n === 1
-    ? '{if(@multiclasse, concat(" · ", if(@classe == "", "1ª classe", @classe)), "")}'
-    : '{concat(" · ", if(@classe_2 == "", "2ª classe", @classe_2))}';
+  const sfx = sfxOf(n);
+  const cls = clsTag(n);
   const mod = `mod_inc${sfx}`;
-  const clsKey = n === 1 ? 'classe' : 'classe_2';
+  const clsKey = clsKeyOf(n);
   const abil = `if(@car_inc${sfx} == "Automatica", ${autoAbility(clsKey)}, @car_inc${sfx})`;
   const caster = casterFields(n, ed);
   // Una sola sezione per classe, su 9 colonne: in alto i valori da incantatore
   // (3 + 2 + 2 + 2), poi gli slot usati di ogni livello, poi l'elenco.
   return {
     id: `magia${sfx}`, title: `Incantesimi${cls}`, tab: 'Incantesimi', columns: 9, showIf: caster.sectionShowIf,
-    editMax: 'Numero di slot', // pulsante per cambiare a mano quanti slot ha ogni livello
     fields: [
       ...caster.hidden,
       {
@@ -175,16 +246,12 @@ function spellcasting(n, ed = '2014') {
       { key: mod, label: 'Modificatore', type: 'computed', signed: true, span: 2, tile: true, formula: `if(${abil} == "Intelligenza", @int_mod, if(${abil} == "Saggezza", @sag_mod, @car_mod))` },
       { key: `cd_inc${sfx}`, label: 'CD tiro salvezza', type: 'computed', span: 2, tile: true, formula: `8 + @comp + @${mod}` },
       { key: `att_inc${sfx}`, label: 'Bonus attacco', type: 'computed', signed: true, span: 2, tile: true, formula: `@comp + @${mod}` },
-      // slot: quanti pallini dipende da classe e livello; si vedono solo i livelli sbloccati
-      ...SLOT_MAX.map((_, i) => {
-        const key = `slot${n === 1 ? '' : n}_${i + 1}`;
-        return { key, label: `Slot ${i + 1}°`, type: 'dots', max: caster.slotMax(i + 1), maxLimit: 9, showIf: `@${key}_max > 0` }; // a mano al massimo 9 slot per livello
-      }),
       {
         // divisi per livello (trucchetti, 1°…9°), ogni riga su una linea che scorre di lato
         key: `incantesimi${sfx}`, label: '', type: 'list',
         groupBy: 'liv', groups: caster.groups, scroll: true,
-        cast: { slots: `slot${n === 1 ? '' : n}` }, // pulsante per lanciare: consuma uno slot di questa classe
+        // pulsante per lanciare: consuma uno slot di questa classe (con gli slot uniti, di quelli condivisi)
+        cast: { slots: slotPrefixOf(n), shared: { if: `@slot_uniti_on && ${caster.part}`, host: 'slot_host', prefixes: CLASS_NS.map(slotPrefixOf) } },
         itemLabel: ['conosciuto', 'conosciuti'], countCheck: { key: 'prep', label: 'preparati' }, countExclude: { key: 'sempre', label: 'sempre' }, addLabel: 'Aggiungi',
         emptyText: 'Nessun incantesimo a questo livello: i livelli compaiono man mano che si sbloccano.',
         columns: [
@@ -193,7 +260,7 @@ function spellcasting(n, ed = '2014') {
             // se è stato importato un elenco di incantesimi, scrivendo il nome compaiono i suggerimenti
             lookup: {
               source: 'incantesimi', classes: [clsKey],
-              fill: { liv: 'level', scuola: 'school', tempo: 'castTime', gittata: 'range', componenti: 'components', durata: 'duration', note: 'description' },
+              fill: { liv: 'level', scuola: 'school', tempo: 'castTime', gittata: 'range', componenti: 'components', durata: 'duration', rit: 'ritual', note: 'description' },
               keep: ['note'],
             },
           },
@@ -202,11 +269,16 @@ function spellcasting(n, ed = '2014') {
           { key: 'scuola', label: 'Scuola', type: 'select', options: SCHOOLS, width: 2 },
           { key: 'tempo', label: 'Tempo di lancio', type: 'text', width: 2 },
           { key: 'gittata', label: 'Gittata', type: 'text', width: 2 },
-          { key: 'componenti', label: 'Componenti', type: 'text', width: 2 },
+          { key: 'componenti', label: 'Componenti', type: 'text', width: 1 },
           { key: 'durata', label: 'Durata', type: 'text', width: 2 },
-          { key: 'prep', label: 'Prep.', type: 'checkbox' },
+          // caselle a bottone (chip: la lettera dentro): preparato per primo, poi concentrazione, rituale e sempre
+          { key: 'prep', label: 'Prep.', type: 'checkbox', chip: '✓', title: 'Preparato' },
+          // concentrazione e rituale: etichette "C" e "R" anche accanto al nome. La concentrazione, finché non
+          // la segni a mano, segue la durata (es. "Concentrazione, fino a 1 minuto")
+          { key: 'conc', label: 'Conc.', type: 'checkbox', chip: 'C', title: 'Richiede concentrazione', tag: 'C', derive: 'concentration' },
+          { key: 'rit', label: 'Rit.', type: 'checkbox', chip: 'R', title: 'Si può lanciare come rituale', tag: 'R' },
           // sempre conosciuti/preparati (es. incantesimi di dominio o di sottoclasse): non contano nei totali
-          { key: 'sempre', label: 'Sempre', type: 'checkbox', title: 'Sempre conosciuto/preparato (es. da sottoclasse): non conta nei totali' },
+          { key: 'sempre', label: 'Sempre', type: 'checkbox', chip: 'S', title: 'Sempre conosciuto/preparato (es. da sottoclasse): non conta nei totali' },
         ],
       },
     ],
@@ -217,10 +289,10 @@ function spellcasting(n, ed = '2014') {
 // meno quelli che non ha senso toccare
 const DND_EFFECTS = {
   settingText: 'Incantesimi, ira, ispirazioni ricevute: quanto durano e cosa cambiano.', // testo nelle impostazioni
-  sections: ['caratteristiche', 'combattimento', 'salvezza', 'abilita', 'magia', 'magia_2'],
+  sections: ['caratteristiche', 'combattimento', 'salvezza', 'abilita', ...CLASS_NS.map((n) => `slot_inc${sfxOf(n)}`), ...CLASS_NS.map((n) => `magia${sfxOf(n)}`)],
   extra: [['combattimento', 'pf_max', 'PF massimi']],
-  skip: ['comp', 'mod_inc', 'mod_inc_2'],
-  labels: { magia: 'Incantesimi · 1ª classe', magia_2: 'Incantesimi · 2ª classe' },
+  skip: ['comp', ...CLASS_NS.map((n) => `mod_inc${sfxOf(n)}`)],
+  labels: Object.fromEntries(CLASS_NS.flatMap((n) => [[`slot_inc${sfxOf(n)}`, `Slot incantesimo · ${n}ª classe`], [`magia${sfxOf(n)}`, `Incantesimi · ${n}ª classe`]])),
 };
 
 export const DND5E = {
@@ -237,23 +309,23 @@ export const DND5E = {
   rests: {
     breve: [
       // Magia del patto: il Warlock recupera gli slot con un riposo breve
-      { if: '@classe == "Warlock"', reset: slotKeys(1), label: 'slot del Warlock' },
-      { if: '@multiclasse && @classe_2 == "Warlock"', reset: slotKeys(2), label: 'slot del Warlock' },
+      ...CLASS_NS.map((n) => ({ if: `${n === 1 ? '' : `${activeIf(n)} && `}@${clsKeyOf(n)} == "Warlock"`, reset: slotKeys(n), label: 'slot del Warlock' })),
     ],
     lungo: [
       { reset: ['pf', 'pf_temp', 'morte_ok', 'morte_ko'], label: 'punti ferita' },
-      { reset: ['dv', 'dv_2'], label: 'dadi vita' }, // tutti i dadi vita di ogni classe
-      { reset: [...slotKeys(1), ...slotKeys(2)], label: 'slot incantesimo' },
+      { reset: CLASS_NS.map((n) => `dv${sfxOf(n)}`), label: 'dadi vita' }, // tutti i dadi vita di ogni classe
+      { reset: CLASS_NS.flatMap(slotKeys), label: 'slot incantesimo' },
     ],
   },
   description: 'Caratteristiche, competenze, tiri salvezza, attacchi, incantesimi con slot (anche multiclasse), privilegi e inventario.',
   // vista compatta della finestra mobile: [tab, sezioni]
   compact: [
-    ['Partita', ['combattimento', 'pf', 'attacchi', 'forme', 'compagni', 'risorse']],
+    ['Partita', ['combattimento', 'pf', 'attacchi', 'risorse']],
     ['Abilità', ['caratteristiche', 'salvezza', 'abilita']],
     ['Equipaggiamento', ['equip', 'monete']],
-    ['Incantesimi', ['magia', 'magia_2']],
-    ['Privilegi', ['competenze', 'privilegi_classe', 'privilegi_classe_2', 'privilegi_razza', 'privilegi_background', 'privilegi_altri']],
+    ['Incantesimi', [...CLASS_NS.map((n) => `slot_inc${sfxOf(n)}`), ...CLASS_NS.map((n) => `magia${sfxOf(n)}`)]],
+    ['Compagni', ['forme', 'compagni']], // tab facoltativa: prende il nome come nella scheda (vedi compactSystem)
+    ['Privilegi', ['competenze', ...CLASS_NS.map((n) => `privilegi_classe${sfxOf(n)}`), 'privilegi_razza', 'privilegi_background', 'privilegi_altri']],
   ],
   builtin: true,
   version: 2,
@@ -264,11 +336,20 @@ export const DND5E = {
         { key: 'ritratto', label: 'Ritratto', type: 'image', rowSpan: 2 },
         { key: 'classe', label: 'Classe', type: 'text', suggestions: DND_CLASSES, placeholder: 'Scegli o scrivi (homebrew)' },
         { key: 'livello', label: 'Livello', type: 'number', default: 1 },
-        { key: 'livello_tot', label: 'Livello del personaggio', type: 'computed', formula: '@livello + if(@multiclasse, @livello_2, 0)', showIf: '@multiclasse' },
-        { key: 'classe_2', label: 'Seconda classe', type: 'text', suggestions: DND_CLASSES, placeholder: 'Scegli o scrivi (homebrew)', showIf: '@multiclasse' },
-        { key: 'livello_2', label: 'Livello seconda classe', type: 'number', default: 1, showIf: '@multiclasse' },
+        { key: 'sottoclasse', label: 'Sottoclasse', type: 'text' }, // testo libero: vale anche per l'homebrew
+        // ogni classe su una riga (classe, livello, sottoclasse); sotto il ritratto il livello del personaggio,
+        // accanto alla 3ª classe; la 4ª riparte dalla seconda colonna (su schermo largo)
+        ...classFields(2),
+        { key: 'livello_tot', label: 'Livello del personaggio', type: 'computed', formula: `@livello + ${[2, 3, 4].map((n) => `if(${activeIf(n)}, @${lvlKeyOf(n)}, 0)`).join(' + ')}`, showIf: '@multiclasse' },
+        ...classFields(3),
+        ...classFields(4), // dopo le due classi: ognuna ha la sua riga
         // Si attiva dal menu ⋯ della scheda, non è mostrata nella griglia.
-        { key: 'multiclasse', label: 'Multiclasse', type: 'checkbox', menu: true, settingLabel: 'Seconda classe (multiclasse)', settingText: 'Classe, dadi vita, incantesimi e privilegi in più.' },
+        { key: 'multiclasse', label: 'Multiclasse', type: 'checkbox', menu: true, settingLabel: 'Multiclasse', settingText: 'Fino a 4 classi, ognuna con dadi vita, incantesimi e privilegi.' },
+        // quante classi (con il multiclasse): 2, 3 o 4; si sceglie dalle impostazioni, solo col multiclasse acceso
+        { key: 'n_classi', label: 'Numero di classi', type: 'select', options: ['2', '3', '4'], default: '2', menu: true, menuNeeds: 'multiclasse', settingIcon: 'list', settingText: 'Quante classi ha il personaggio.' },
+        // con il multiclasse gli slot delle due classi si uniscono (tabella dell'incantatore multiclasse; la Magia
+        // del patto del Warlock resta sempre a parte). Quest'opzione li separa: si attiva solo col multiclasse
+        { key: 'slot_separati', label: 'Slot multiclasse separati', type: 'checkbox', menu: true, menuNeeds: 'multiclasse', settingIcon: 'wand', settingLabel: 'Slot incantesimo separati nel multiclasse', settingText: 'Ogni classe ha i suoi slot. Spenta: gli slot si uniscono, tranne quelli del Warlock.' },
         { key: 'specie', label: 'Razza', type: 'text' },
         { key: 'background', label: 'Background', type: 'text' },
         { key: 'allineamento', label: 'Allineamento', type: 'select', options: ['', 'Legale buono', 'Neutrale buono', 'Caotico buono', 'Legale neutrale', 'Neutrale', 'Caotico neutrale', 'Legale malvagio', 'Neutrale malvagio', 'Caotico malvagio'] },
@@ -358,13 +439,17 @@ export const DND5E = {
     featureSection('privilegi_razza', 'Privilegi di razza{if(@specie == "", "", concat(" · ", @specie))}', 'Privilegi'),
     featureSection('privilegi_background', 'Privilegi di background{if(@background == "", "", concat(" · ", @background))}', 'Privilegi'),
     featureSection('privilegi_classe', 'Privilegi di classe{if(@classe == "", "", concat(" · ", @classe))}', 'Privilegi'),
-    featureSection('privilegi_classe_2', 'Privilegi di classe{concat(" · ", if(@classe_2 == "", "2ª classe", @classe_2))}', 'Privilegi', { showIf: '@multiclasse' }),
+    ...[2, 3, 4].map((n) => featureSection(`privilegi_classe_${n}`, `Privilegi di classe{concat(" · ", ${clsNameOf(n)})}`, 'Privilegi', { showIf: activeIf(n) })),
     featureSection('privilegi_altri', 'Talenti e altri privilegi', 'Privilegi'),
     {
       id: 'equip', title: 'Equipaggiamento', tab: 'Equipaggiamento', columns: 4,
       fields: [
         { key: 'inventario', label: 'Inventario', type: 'list', span: 4, scroll: true, columns: inventoryColumns('Peso (kg)') },
         { key: 'carico', label: 'Peso trasportato', type: 'computed', formula: 'sum(@inventario.tot)', sub: 'capacità {@for * 7.5} kg', weight: true },
+        // quanti oggetti sono spuntati come "Sint." e quanti se ne possono avere (di solito 3, si cambia)
+        // (opzione "Sintonia" del personaggio: spenta, colonna e conteggio non compaiono)
+        { key: 'sintonia', label: 'Oggetti in sintonia', type: 'computed', formula: 'sum(@inventario.sint)', sub: 'su {@sintonia_max} possibili', needs: 'attunement' },
+        { key: 'sintonia_max', label: 'Sintonia massima', type: 'number', default: 3, needs: 'attunement' },
       ],
     },
     {
@@ -377,8 +462,8 @@ export const DND5E = {
         { key: 'mp', label: 'Platino (mp)', type: 'number' },
       ],
     },
-    spellcasting(1),
-    spellcasting(2),
+    ...CLASS_NS.map(slotSection),
+    ...CLASS_NS.map((n) => spellcasting(n)),
     // ---- tab Storia: chi è il personaggio ----
     // ---- compagni e forme selvatiche: due opzioni delle impostazioni (spente nei personaggi nuovi).
     // Con una sola accesa la tab ha il suo nome; con tutte e due stanno nella stessa tab ("tabWith").
@@ -386,7 +471,7 @@ export const DND5E = {
       // le forme in cui ci si trasforma: stessa mini-scheda, una si segna come quella assunta
       id: 'forme', title: 'Forme selvatiche', tab: 'Forme selvatiche', option: 'wildShapes', tabWith: { option: 'companions', tab: 'Compagni e forme' }, columns: 1,
       fields: [{ key: 'forme_selvatiche', label: '', type: 'companions', variant: 'forms', stats: [
-        { key: 'ca', label: 'Classe armatura', short: 'CA', placeholder: 'es. 13' },
+        { key: 'ca', label: 'Classe armatura', short: 'CA', placeholder: 'es. 13', shield: true },
         { key: 'vel', label: 'Velocità', placeholder: 'es. 12 m, nuotare 9 m' },
         { key: 'gs', label: 'Grado di sfida', short: 'GS', placeholder: 'es. 1/4' },
       ] }],
@@ -395,8 +480,9 @@ export const DND5E = {
       // famigli, cavalcature, evocazioni: una mini-scheda ciascuno
       id: 'compagni', title: 'Compagni ed evocazioni', tab: 'Compagni', option: 'companions', tabWith: { option: 'wildShapes', tab: 'Compagni e forme' }, columns: 1,
       fields: [{ key: 'compagni', label: '', type: 'companions', settingText: 'Famigli, cavalcature, evocazioni: una mini-scheda ciascuno.', stats: [
-        { key: 'ca', label: 'Classe armatura', short: 'CA', placeholder: 'es. 13' },
+        { key: 'ca', label: 'Classe armatura', short: 'CA', placeholder: 'es. 13', shield: true },
         { key: 'vel', label: 'Velocità', placeholder: 'es. 12 m, volare 18 m' },
+        { key: 'gs', label: 'Grado di sfida', short: 'GS', placeholder: 'es. 1/4' },
       ] }],
     },
     {
@@ -519,9 +605,10 @@ export const CYBERPUNK_RED = {
   // (niente concentrazione, indebolimento e privo di sensi, che sono di D&D)
   status: { hp: 'pf', health: 'condizione', injuries: { key: 'ferite', name: 'ferita', effect: 'effetto' }, noConcentration: true, noExhaustion: true, noKO: true },
   compact: [
-    ['Partita', ['salute', 'combattimento', 'armi', 'compagni', 'ferite']],
+    ['Partita', ['salute', 'combattimento', 'armi', 'ferite']],
     ['Abilità', ['stat', ...CPR_SKILLS.map((_, i) => `ab_${i}`)]],
     ['Equipaggiamento', ['cyberware', 'equip', 'net']],
+    ['Compagni', ['compagni']],
   ],
   builtin: true,
   version: 1,
@@ -723,7 +810,7 @@ export const DND2024 = (() => {
   const atk = field('attacchi').columns;
   atk.splice(atk.findIndex((c) => c.key === 'danni') + 1, 0, { key: 'maestria', label: 'Maestria', type: 'text', width: 2 });
   // incantesimi con le tabelle 2024
-  s.sections = s.sections.map((x) => (x.id === 'magia' ? spellcasting(1, '2024') : x.id === 'magia_2' ? spellcasting(2, '2024') : x));
+  s.sections = s.sections.map((x) => { const m = /^magia(?:_(\d))?$/.exec(x.id); return m ? spellcasting(Number(m[1] || 1), '2024') : x; });
   return s;
 })();
 

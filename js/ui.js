@@ -25,6 +25,10 @@ export const icon = (name) => {
   const paths = {
     plus: 'M12 5v14M5 12h14',
     back: 'M15 18l-6-6 6-6',
+    fwd: 'M9 18l6-6-6-6',
+    zoomin: 'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4M11 8v6M8 11h6',
+    zoomout: 'M11 4a7 7 0 100 14 7 7 0 000-14zM20 20l-4-4M8 11h6',
+    file: 'M6 3h8l4 4v14H6zM14 3v4h4',
     dice: 'M4 4h16v16H4zM8.5 8.5h.01M15.5 15.5h.01M15.5 8.5h.01M8.5 15.5h.01M12 12h.01',
     edit: 'M4 20h4L19 9l-4-4L4 16v4z',
     copy: 'M9 9h11v11H9zM5 15V4h11',
@@ -64,6 +68,8 @@ export const icon = (name) => {
     list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
     target: 'M12 21a9 9 0 100-18 9 9 0 000 18zM12 16a4 4 0 100-8 4 4 0 000 8zM12 12h.01',
     undo: 'M9 14L4 9l5-5M4 9h10.5a5.5 5.5 0 010 11H11',
+    // effetti (scintille): diversa dalla bacchetta, che resta agli incantesimi
+    spark: 'M10 3l1.8 5.2L17 10l-5.2 1.8L10 17l-1.8-5.2L3 10l5.2-1.8zM18 14l.8 2.2L21 17l-2.2.8L18 20l-.8-2.2L15 17l2.2-.8z',
     wand: 'M4 20L15 9M17.5 3v4M15.5 5h4M20 10v2.5M18.75 11.25h2.5M10.5 3.5v2M9.5 4.5h2',
     music: 'M9 18V5l11-2v13M9 18a3 3 0 11-6 0 3 3 0 016 0zM20 16a3 3 0 11-6 0 3 3 0 016 0z',
     alert: 'M12 9v4M12 17h.01M10.3 3.9L2 18a2 2 0 001.7 3h16.6a2 2 0 001.7-3L13.7 3.9a2 2 0 00-3.4 0z',

@@ -273,7 +273,7 @@ export function statusBar({ values, set, spells = () => [], effects = () => fals
     const buttons = [
       h('button', { type: 'button', class: 'btn ghost small st-add', onclick: openConditions }, icon('plus'), h('span', {}, t('Condizione'))),
       conc || !useConc ? null : h('button', { type: 'button', class: 'btn ghost small st-add', onclick: startConcentration }, icon('target'), h('span', {}, t('Concentrazione'))),
-      effects() ? h('button', { type: 'button', class: 'btn ghost small st-add', onclick: () => editEff(null) }, icon('wand'), h('span', {}, t('Effetto'))) : null,
+      effects() ? h('button', { type: 'button', class: 'btn ghost small st-add', onclick: () => editEff(null) }, icon('spark'), h('span', {}, t('Effetto'))) : null,
       effs.some((e) => durationOf(e) === 'round') ? h('button', { type: 'button', class: 'btn small st-turn', title: t('Toglie un round a tutti gli effetti'), onclick: endTurn }, icon('next'), h('span', {}, t('Fine turno'))) : null,
     ].filter(Boolean);
     if (!split) { el.replaceChildren(...chips, ...buttons); fade(); return; }

@@ -416,11 +416,13 @@ test('dadi vita: un riquadro per tutte le classi, dado scelto per le homebrew', 
   const dnd = BUILTIN_SYSTEMS.find((s) => s.id === 'dnd5e');
   const fields = dnd.sections.flatMap((s) => s.fields);
   const hd = fields.find((f) => f.type === 'hitdice');
-  assert.equal(hd.rows.length, 2);
+  assert.equal(hd.rows.length, 4); // fino a 4 classi
   const e = new Engine(dnd, { classe: 'Barbaro', multiclasse: true, classe_2: 'Cacciatore', dado_hb_2: 'd10' });
   assert.equal(e.resolve('tipo_dv'), 'd12');
   assert.equal(e.resolve('tipo_dv_2'), 'd10');
   assert.equal(e.visible(hd.rows[1].showIf), true);
+  assert.equal(e.visible(hd.rows[2].showIf), false); // la 3ª classe solo con "Numero di classi" ≥ 3
+  assert.equal(new Engine(dnd, { multiclasse: true, n_classi: '3' }).visible(hd.rows[2].showIf), true);
   assert.ok(fields.filter((f) => /^(dv|dado_hb)/.test(f.key)).every((f) => f.hidden));
   // dado cambiato a mano anche per una classe nota: vale finché la classe resta quella
   const get = (v, k) => new Engine(dnd, v).resolve(k);
@@ -478,7 +480,7 @@ test('lingua: i valori salvati restano in italiano', async () => {
 
 test('slot incantesimo: numero cambiato a mano', () => {
   const dnd = BUILTIN_SYSTEMS.find((s) => s.id === 'dnd5e');
-  const sec = dnd.sections.find((s) => s.id === 'magia');
+  const sec = dnd.sections.find((s) => s.id === 'slot_inc'); // sezione degli slot, in cima alla tab Incantesimi
   assert.ok(sec.editMax);
   const max = (v, k) => new Engine(dnd, v).resolve(`${k}_max`);
   assert.equal(max({ classe: 'Mago', livello: 1 }, 'slot_1'), 2);
@@ -489,6 +491,58 @@ test('slot incantesimo: numero cambiato a mano', () => {
   const f2 = sec.fields.find((f) => f.key === 'slot_2');
   assert.equal(e.visible(f2.showIf), true);
   assert.equal(new Engine(dnd, { classe: 'Mago', livello: 1 }).visible(f2.showIf), false);
+});
+
+test('slot incantesimo uniti nel multiclasse (il Warlock resta a parte)', () => {
+  for (const id of ['dnd5e', 'dnd2024']) {
+    const dnd = BUILTIN_SYSTEMS.find((s) => s.id === id);
+    const slots = (v, p) => [1, 2, 3, 4, 5].map((k) => new Engine(dnd, { multiclasse: true, ...v }).resolve(`${p}_${k}_max`)).join('');
+    const mc = { classe: 'Mago', livello: 5, classe_2: 'Chierico', livello_2: 3 };
+    assert.equal(slots(mc, 'slot'), '43320'); // livello da incantatore 8
+    assert.equal(slots(mc, 'slot2'), '00000');
+    assert.equal(slots({ ...mc, slot_separati: true }, 'slot2'), '42000'); // slot separati: ognuno i suoi
+    const wl = { classe: 'Mago', livello: 5, classe_2: 'Warlock', livello_2: 3 };
+    assert.equal(slots(wl, 'slot'), '43200');
+    assert.equal(slots(wl, 'slot2'), '02000'); // magia del patto
+    // Paladino a metà: per difetto nel 2014, per eccesso nel 2024
+    assert.equal(slots({ classe: 'Paladino', livello: 3, classe_2: 'Stregone', livello_2: 3 }, 'slot'), id === 'dnd5e' ? '43000' : '43200');
+  }
+});
+
+test('multiclasse fino a 4 classi: livello, slot uniti e Warlock a parte', () => {
+  const dnd = BUILTIN_SYSTEMS.find((s) => s.id === 'dnd5e');
+  const get = (v, k) => new Engine(dnd, { multiclasse: true, ...v }).resolve(k);
+  const slots = (v, p) => [1, 2, 3, 4, 5].map((k) => get(v, `${p}_${k}_max`)).join('');
+  const four = { n_classi: '4', classe: 'Mago', livello: 5, classe_2: 'Chierico', livello_2: 3, classe_3: 'Warlock', livello_3: 3, classe_4: 'Paladino', livello_4: 4 };
+  assert.equal(get(four, 'livello_tot'), 15);
+  assert.equal(get(four, 'liv_inc_multi'), 10); // 5 + 3 + metà del Paladino (2); il Warlock non conta
+  assert.equal(slots(four, 'slot'), '43332');
+  assert.equal(slots(four, 'slot2'), '00000');
+  assert.equal(slots(four, 'slot3'), '02000'); // magia del patto, a parte
+  assert.equal(slots(four, 'slot4'), '00000');
+  // con 2 classi la 3ª e la 4ª non contano, anche se compilate
+  assert.equal(get({ ...four, n_classi: '2' }, 'livello_tot'), 8);
+  assert.equal(slots({ ...four, n_classi: '2' }, 'slot'), '43320');
+  // 1ª classe Warlock: gli slot uniti vanno nella prima classe che li condivide (la 2ª)
+  const wl = { n_classi: '3', classe: 'Warlock', livello: 2, classe_2: 'Mago', livello_2: 3, classe_3: 'Chierico', livello_3: 2 };
+  assert.equal(get(wl, 'slot_host'), 2);
+  assert.equal(slots(wl, 'slot'), '20000'); // patto
+  assert.equal(slots(wl, 'slot2'), '43200'); // livello da incantatore 5
+  assert.equal(slots(wl, 'slot3'), '00000');
+  // classe homebrew: niente sezione propria, usa gli slot uniti (senza aggiungere livelli)
+  const hb = { classe: 'Mago', livello: 5, classe_2: 'Cacciatore di stelle', livello_2: 4 };
+  assert.equal(get(hb, 'slot_uniti_on'), 1);
+  assert.equal(slots(hb, 'slot'), '43200');
+  assert.equal(slots(hb, 'slot2'), '00000');
+  assert.equal(slots({ ...hb, slot_separati: true }, 'slot2'), '43333'); // separati: scheda libera, come prima
+  // solo classi homebrew: gli slot uniti hanno tutti i livelli, nella 1ª
+  const hb2 = { classe: 'Alchimista', livello: 3, classe_2: 'Cacciatore di stelle', livello_2: 2 };
+  assert.equal(slots(hb2, 'slot'), '43333');
+  assert.equal(slots(hb2, 'slot2'), '00000');
+  // col Warlock resta a parte anche accanto a una homebrew
+  const hbw = { classe: 'Alchimista', livello: 3, classe_2: 'Warlock', livello_2: 3 };
+  assert.equal(get(hbw, 'slot_uniti_on'), 0);
+  assert.equal(slots(hbw, 'slot2'), '02000');
 });
 
 test('Cyberpunk RED: punti ferita, abilità, umanità e armi', () => {
@@ -796,7 +850,16 @@ test('Cyberpunk RED: barra di partita senza le regole di D&D', async () => {
 });
 
 test('collegamenti nei testi: lettura e scrittura di [[Nome]]', async () => {
-  const { parseLink, linkText, stripLinks, LINK_SPLIT } = await import('../js/links.js');
+  const { parseLink, linkText, stripLinks, LINK_SPLIT, isWebLink, webUrl } = await import('../js/links.js');
+  // pagine web: solo http/https, "https://" aggiunto se manca, [ ] | codificati
+  assert.equal(webUrl('www.esempio.it/mappa'), 'https://www.esempio.it/mappa');
+  assert.equal(webUrl('http://esempio.it/a|b[1]'), 'http://esempio.it/a%7Cb%5B1%5D');
+  assert.equal(webUrl('javascript:alert(1)'), '');
+  assert.equal(webUrl('ciao'), '');
+  assert.equal(webUrl('due parole.it'), '');
+  assert.ok(isWebLink('https://esempio.it') && !isWebLink('Palla di fuoco'));
+  assert.deepEqual(parseLink('la mappa|https://esempio.it/m'), { label: 'la mappa', target: 'https://esempio.it/m' });
+  assert.equal(stripLinks('Vedi [[la mappa|https://esempio.it/m]].'), 'Vedi la mappa.');
   assert.deepEqual(parseLink('Sensi'), { label: 'Sensi', target: 'Sensi' });
   assert.deepEqual(parseLink('il drago | Pseudo Drago'), { label: 'il drago', target: 'Pseudo Drago' });
   assert.deepEqual(parseLink('|Sensi'), { label: 'Sensi', target: 'Sensi' });

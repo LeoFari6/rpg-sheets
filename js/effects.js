@@ -149,7 +149,7 @@ export async function editEffect(orig, system = null) {
       roundsBox,
       h('label', { class: 'eff-field' }, h('span', { class: 'lbl' }, t('Cosa fa')), testo),
       groups.length ? h('div', { class: 'eff-field' }, h('span', { class: 'lbl' }, t('Cambia le statistiche')),
-        h('p', { class: 'eff-hint' }, icon('wand'), h('span', {}, t('Solo numeri fissi (es. +2 alla Classe armatura): la scheda li somma e segna da quale effetto vengono. I dadi (es. +1d4) scrivili in "Cosa fa".'))),
+        h('p', { class: 'eff-hint' }, icon('spark'), h('span', {}, t('Solo numeri fissi (es. +2 alla Classe armatura): la scheda li somma e segna da quale effetto vengono. I dadi (es. +1d4) scrivili in "Cosa fa".'))),
         modsBox) : null),
     h('div', { class: 'lib-foot' },
       orig ? h('button', { type: 'button', class: 'btn small ghost danger', onclick: (e) => finish(e, 'remove') }, icon('trash'), h('span', {}, t('Togli'))) : null,
@@ -165,5 +165,5 @@ export async function editEffect(orig, system = null) {
 export const effectChip = (e, onClick, system = null) => {
   const tip = [e.testo, modsSummary(e, system)].filter(Boolean).join('\n');
   return h('button', { type: 'button', class: `st-chip st-eff${durationOf(e) === 'round' ? '' : ' st-eff-long'}`, title: tip || t('Tocca per modificare'), onclick: onClick },
-    icon(durationOf(e) === 'round' ? 'hourglass' : 'wand'), h('span', {}, e.name), h('b', {}, fmtDuration(e)));
+    icon(durationOf(e) === 'round' ? 'hourglass' : 'spark'), h('span', {}, e.name), h('b', {}, fmtDuration(e)));
 };

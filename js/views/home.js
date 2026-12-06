@@ -6,7 +6,7 @@ import { withImages, importImages } from '../images.js';
 import { t, tValues } from '../i18n.js';
 import { openSpellList } from './spell-list.js';
 import { classCount } from '../systems.js';
-import { openConditionList, loadCustomConditions } from '../conditions.js';
+import { openConditionList, loadCustomConditions, conditionIcon } from '../conditions.js';
 import { loadSpells } from '../spells.js';
 import { openGeneralSettings, askCharacterOptions, nameTitle } from '../settings.js';
 import { listPdfs, addPdf, updatePdf, deletePdf } from '../pdfs.js';
@@ -128,7 +128,7 @@ function pickCard(s) {
   const items = sheetMenu(s);
   return h('article', { class: `pick${s.theme ? ` ${s.theme}` : ''}` },
     h('button', { type: 'button', class: 'pick-body', onclick: () => newCharacter(s.id) },
-      h('h3', {}, t(s.name)),
+      h('h3', { class: s.icon ? 'pick-h-ico' : null }, s.icon ? conditionIcon(s.icon) : null, t(s.name)),
       h('span', { class: 'pick-cta' }, icon('plus'), t('Nuovo personaggio'))),
     items.length
       ? menuButton(items, { title: t('Azioni per {nome}', { nome: t(s.name) }) })
@@ -225,7 +225,7 @@ function pickSystem(systems) {
   // Invio: chiude la tastiera, la scheda si sceglie toccandola
   const { input: nameInput, el: nameHead } = nameTitle('', (e) => e.target.blur());
   const row = (s) => h('button', { type: 'button', class: `sys-opt${s.theme ? ` ${s.theme}` : ''}`, onclick: (e) => { chosen = s.id; e.currentTarget.closest('form').requestSubmit(); } },
-    h('span', { class: 'sys-opt-txt' }, h('strong', { class: 'sys-opt-name' }, t(s.name)), s.tagline ? h('small', {}, t(s.tagline)) : null),
+    h('span', { class: 'sys-opt-txt' }, h('strong', { class: `sys-opt-name${s.icon ? ' pick-h-ico' : ''}` }, s.icon ? conditionIcon(s.icon) : null, t(s.name))),
     h('span', { class: 'sys-opt-go' }, icon('plus')));
   const open = modal({
     body: h('div', { class: 'stack gap' },

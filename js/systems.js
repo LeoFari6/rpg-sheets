@@ -289,6 +289,7 @@ function spellcasting(n, ed = '2014') {
 // meno quelli che non ha senso toccare
 const DND_EFFECTS = {
   settingText: 'Incantesimi, ira, ispirazioni ricevute: quanto durano e cosa cambiano.', // testo nelle impostazioni
+  icons: ['d4', 'd6', 'd8', 'd10', 'd12', 'd20'], // icone che si possono dare a un effetto (es. il dado da aggiungere); icons/condizioni
   sections: ['caratteristiche', 'combattimento', 'salvezza', 'abilita', ...CLASS_NS.map((n) => `slot_inc${sfxOf(n)}`), ...CLASS_NS.map((n) => `magia${sfxOf(n)}`)],
   extra: [['combattimento', 'pf_max', 'PF massimi']],
   skip: ['comp', ...CLASS_NS.map((n) => `mod_inc${sfxOf(n)}`)],
@@ -299,11 +300,14 @@ export const DND5E = {
   effects: DND_EFFECTS,
   id: 'dnd5e',
   name: 'D&D 5ª edizione',
+  icon: 'drago', // disegno accanto al nome nella home (icons/condizioni)
   tagline: 'Regole del 2014', // sotto il nome, nella scelta della scheda
   levelUp: true, // voce "Sali di livello" nel menu della scheda (vedi levelup.js)
   // condizioni, indebolimento e concentrazione in cima alla scheda (vedi status.js)
   status: { hp: 'pf', save: 'ts_cos' },
   theme: 'fantasy', // titoli e numeri con un carattere graziato
+  tabIcons: { Principale: 'drago', Privilegi: 'privilegio', Equipaggiamento: 'zaino', Incantesimi: 'pergamena', Storia: 'libro',
+    'Compagni e forme': 'forma', 'Forme selvatiche': 'forma', Compagni: 'compagno', Note: 'note' }, // disegno accanto al nome della tab (solo su computer; icons/condizioni)
   // Cosa recupera ogni riposo (menu ⋯ della scheda). Gli usi dei privilegi si
   // recuperano in base alla loro ricarica, senza bisogno di regole qui.
   rests: {
@@ -349,12 +353,12 @@ export const DND5E = {
         { key: 'n_classi', label: 'Numero di classi', type: 'select', options: ['2', '3', '4'], default: '2', menu: true, menuNeeds: 'multiclasse', settingIcon: 'list', settingText: 'Quante classi ha il personaggio.' },
         // con il multiclasse gli slot delle due classi si uniscono (tabella dell'incantatore multiclasse; la Magia
         // del patto del Warlock resta sempre a parte). Quest'opzione li separa: si attiva solo col multiclasse
-        { key: 'slot_separati', label: 'Slot multiclasse separati', type: 'checkbox', menu: true, menuNeeds: 'multiclasse', settingIcon: 'wand', settingLabel: 'Slot incantesimo separati nel multiclasse', settingText: 'Ogni classe ha i suoi slot. Spenta: gli slot si uniscono, tranne quelli del Warlock.' },
+        { key: 'slot_separati', label: 'Slot multiclasse separati', type: 'checkbox', menu: true, menuNeeds: 'multiclasse', settingIcon: 'pergamena', settingLabel: 'Slot incantesimo separati nel multiclasse', settingText: 'Ogni classe ha i suoi slot. Spenta: gli slot si uniscono, tranne quelli del Warlock.' },
         { key: 'specie', label: 'Razza', type: 'text' },
         { key: 'background', label: 'Background', type: 'text' },
         { key: 'allineamento', label: 'Allineamento', type: 'select', options: ['', 'Legale buono', 'Neutrale buono', 'Caotico buono', 'Legale neutrale', 'Neutrale', 'Caotico neutrale', 'Legale malvagio', 'Neutrale malvagio', 'Caotico malvagio'] },
         { key: 'px', label: 'Punti esperienza', type: 'number' },
-        { key: 'ispirazione', label: 'Ispirazione', type: 'checkbox', counterOption: 'inspirationCounter', counterLabel: 'Ispirazioni multiple' }, // dalle impostazioni può diventare un contatore (con massimo)
+        { key: 'ispirazione', label: 'Ispirazione', type: 'checkbox', settingIcon: 'ispirazione', counterOption: 'inspirationCounter', counterLabel: 'Ispirazioni multiple' }, // dalle impostazioni può diventare un contatore (con massimo)
       ],
     },
     {
@@ -478,7 +482,7 @@ export const DND5E = {
     },
     {
       // famigli, cavalcature, evocazioni: una mini-scheda ciascuno
-      id: 'compagni', title: 'Compagni ed evocazioni', tab: 'Compagni', option: 'companions', tabWith: { option: 'wildShapes', tab: 'Compagni e forme' }, columns: 1,
+      id: 'compagni', title: 'Compagni ed evocazioni', settingIcon: 'compagno', tab: 'Compagni', option: 'companions', tabWith: { option: 'wildShapes', tab: 'Compagni e forme' }, columns: 1,
       fields: [{ key: 'compagni', label: '', type: 'companions', settingText: 'Famigli, cavalcature, evocazioni: una mini-scheda ciascuno.', stats: [
         { key: 'ca', label: 'Classe armatura', short: 'CA', placeholder: 'es. 13', shield: true },
         { key: 'vel', label: 'Velocità', placeholder: 'es. 12 m, volare 18 m' },
@@ -538,7 +542,8 @@ const CPR_STATS = [
   ['fort', 'FORT', 'Fortuna'], ['mov', 'MOV', 'Movimento'], ['cor', 'COR', 'Corpo'], ['emp', 'EMP', 'Empatia'],
 ];
 const CPR_SHORT = Object.fromEntries(CPR_STATS.map(([k, s]) => [k, s]));
-// Abilità per categoria: [chiave, nome, statistica]
+// Abilità per categoria: [chiave, nome, statistica, esempio]. Con l'esempio l'abilità si può avere più
+// volte (una lingua, una scienza, uno strumento…): accanto al nome si scrive quale, e si aggiungono le altre
 const CPR_SKILLS = [
   ['Consapevolezza', [
     ['concentrazione', 'Concentrazione', 'vol'], ['nascondere', 'Nascondere/Rivelare oggetti', 'int'],
@@ -556,15 +561,15 @@ const CPR_SKILLS = [
     ['contabilita', 'Contabilità', 'int'], ['animali', 'Addestrare animali', 'int'], ['burocrazia', 'Burocrazia', 'int'],
     ['affari', 'Affari', 'int'], ['composizione', 'Composizione', 'int'], ['criminologia', 'Criminologia', 'int'],
     ['crittografia', 'Crittografia', 'int'], ['deduzione', 'Deduzione', 'int'], ['istruzione', 'Istruzione', 'int'],
-    ['azzardo', 'Gioco d\'azzardo', 'int'], ['slang', 'Lingua (Slang di strada)', 'int'], ['lingua', 'Lingua (altra)', 'int'],
-    ['biblioteca', 'Ricerca in biblioteca', 'int'], ['locale', 'Esperto locale', 'int'], ['scienza', 'Scienza', 'int'],
+    ['azzardo', 'Gioco d\'azzardo', 'int'], ['slang', 'Lingua (Slang di strada)', 'int'], ['lingua', 'Lingua', 'int', 'es. Giapponese'],
+    ['biblioteca', 'Ricerca in biblioteca', 'int'], ['locale', 'Esperto locale', 'int', 'es. un quartiere'], ['scienza', 'Scienza', 'int', 'es. Chimica'],
     ['tattica', 'Tattica', 'int'], ['sopravvivenza', 'Sopravvivenza nelle terre selvagge', 'int'],
   ]],
   ['Combattimento', [
-    ['rissa', 'Rissa', 'des'], ['schivare', 'Schivare', 'des'], ['arti_marziali', 'Arti marziali', 'des'], ['mischia', 'Armi da mischia', 'des'],
+    ['rissa', 'Rissa', 'des'], ['schivare', 'Schivare', 'des'], ['arti_marziali', 'Arti marziali', 'des', 'es. Karate'], ['mischia', 'Armi da mischia', 'des'],
   ]],
   ['Spettacolo', [
-    ['recitazione', 'Recitazione', 'fre'], ['strumento', 'Suonare uno strumento', 'tec'],
+    ['recitazione', 'Recitazione', 'fre'], ['strumento', 'Suonare uno strumento', 'tec', 'es. Chitarra'],
   ]],
   ['Armi a distanza', [
     ['arco', 'Tiro con l\'arco', 'rif'], ['automatico', 'Fuoco automatico', 'rif'], ['pistole', 'Pistole', 'rif'],
@@ -583,6 +588,107 @@ const CPR_SKILLS = [
     ['borseggiare', 'Borseggiare', 'tec'], ['tec_mare', 'Tecnologia veicoli marini', 'tec'], ['armaiolo', 'Armaiolo', 'tec'],
   ]],
 ];
+// sezioni dell'abilità di ruolo: compaiono solo con quel ruolo, in cima alla tab Abilità.
+// I punti delle specialità si scrivono a mano; accanto, quanti ne hai assegnati sul rango
+const rolePoints = (keys) => ({ key: `${keys[0]}_tot`, label: 'Punti assegnati', type: 'computed', formula: keys.map((k) => `@${k}`).join(' + '), tile: true, sub: 'su rango {@rango}' });
+const CPR_ROLE_SECTIONS = [
+  {
+    id: 'ruolo_medtech', title: 'Medicina', tab: 'Abilità', columns: 4, showIf: '@ruolo == "Medtech"',
+    fields: [
+      { key: 'med_chirurgia', label: 'Chirurgia', type: 'number' },
+      { key: 'med_farmaci', label: 'Farmaceutica', type: 'number' },
+      { key: 'med_crio', label: 'Criosistemi', type: 'number' },
+      rolePoints(['med_chirurgia', 'med_farmaci', 'med_crio']),
+      {
+        key: 'farmaci', label: 'Farmaci e scorte', type: 'list', span: 4, columns: [
+          { key: 'nome', label: 'Farmaco', type: 'text', width: 2 },
+          { key: 'effetto', label: 'Effetto', type: 'text', width: 3 },
+          { key: 'qta', label: 'Dosi', type: 'number', size: 4.2 },
+          { key: 'note', label: 'Note', type: 'notes' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'ruolo_tech', title: 'Inventore', tab: 'Abilità', columns: 5, showIf: '@ruolo == "Tech"',
+    fields: [
+      { key: 'tech_campo', label: 'Sul campo', type: 'number' },
+      { key: 'tech_migliorie', label: 'Migliorie', type: 'number' },
+      { key: 'tech_fabbrica', label: 'Fabbricazione', type: 'number' },
+      { key: 'tech_invenzione', label: 'Invenzione', type: 'number' },
+      rolePoints(['tech_campo', 'tech_migliorie', 'tech_fabbrica', 'tech_invenzione']),
+      {
+        key: 'progetti', label: 'Progetti', type: 'list', span: 5, columns: [
+          { key: 'nome', label: 'Progetto', type: 'text', width: 3 },
+          { key: 'stato', label: 'A che punto è', type: 'text', width: 2 },
+          { key: 'note', label: 'Note', type: 'notes' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'ruolo_exec', title: 'Lavoro di squadra', tab: 'Abilità', columns: 1, showIf: '@ruolo == "Exec"',
+    fields: [
+      { key: 'azienda', label: 'Azienda e posizione', type: 'text', placeholder: 'es. Divisione sicurezza di una multinazionale' },
+      {
+        key: 'squadra', label: 'Squadra', type: 'list', columns: [
+          { key: 'nome', label: 'Membro', type: 'text', width: 2 },
+          { key: 'ruolo', label: 'Ruolo', type: 'text', width: 2 },
+          { key: 'lealta', label: 'Lealtà', type: 'number', size: 4.6 },
+          { key: 'note', label: 'Note', type: 'notes' },
+        ],
+      },
+    ],
+  },
+  {
+    id: 'ruolo_fixer', title: 'Operatore', tab: 'Abilità', columns: 1, showIf: '@ruolo == "Fixer"',
+    fields: [
+      {
+        key: 'contatti', label: 'Contatti', type: 'list', columns: [
+          { key: 'nome', label: 'Contatto', type: 'text', width: 2 },
+          { key: 'offre', label: 'Cosa offre', type: 'text', width: 3 },
+          { key: 'dove', label: 'Dove trovarlo', type: 'text', width: 2 },
+          { key: 'note', label: 'Note', type: 'notes' },
+        ],
+      },
+      { key: 'territori', label: 'Territori e mercati', type: 'richtext', rows: 2 },
+    ],
+  },
+  {
+    id: 'ruolo_lawman', title: 'Rinforzi', tab: 'Abilità', columns: 1, showIf: '@ruolo == "Lawman"',
+    fields: [
+      { key: 'forza_ordine', label: 'Per chi lavori', type: 'text', placeholder: 'es. Polizia di quartiere' },
+      {
+        key: 'rinforzi', label: 'Chi arriva quando chiami', type: 'list', columns: [
+          { key: 'nome', label: 'Nome', type: 'text', width: 2 },
+          { key: 'ruolo', label: 'Ruolo', type: 'text', width: 2 },
+          { key: 'note', label: 'Note', type: 'notes' },
+        ],
+      },
+    ],
+  },
+];
+// azioni comuni (promemoria nelle azioni disponibili): [nome, tipo, cosa ricordare]
+const CPR_COMMON_ACTIONS = [
+  ['Muoversi', 'Movimento', 'Fino a MOV × 2 metri'],
+  ['Correre', 'Azione', 'Usi l\'azione per muoverti ancora'],
+  ['Mirare a un punto preciso', 'Azione', 'Testa, gamba o oggetto in mano: −8 al tiro'],
+  ['Fuoco automatico', 'Azione', 'Solo con le armi che lo permettono: 10 colpi'],
+  ['Fuoco di soppressione', 'Azione', 'Solo con le armi che lo permettono: 10 colpi'],
+  ['Ricaricare', 'Azione', 'Il caricatore torna pieno'],
+  ['Afferrare', 'Azione', 'Prova contrapposta di Rissa'],
+  ['Usare un\'abilità', 'Azione', 'Statistica + abilità + 1d10'],
+  ['Attivare un oggetto', 'Azione', 'Cyberware, droga, strumento…'],
+];
+// abilità che costano il doppio dei punti miglioramento (×2 sulla scheda)
+const CPR_X2 = new Set(['pilota_aereo', 'arti_marziali', 'automatico', 'pesanti', 'demolizioni', 'elettronica', 'paramedico']);
+// parti del corpo del cyberware (gruppi della lista), come nella scheda ufficiale; 0 = altro / non indicata
+// [valore, nome, spazi per le opzioni] (il pezzo di base, es. il cyberocchio, non occupa spazi)
+const CPR_BODY = [
+  [1, 'Neural link', 5], [2, 'Cyberaudio', 3], [3, 'Cyberocchio destro', 3], [4, 'Cyberocchio sinistro', 3],
+  [5, 'Cyberbraccio destro', 4], [6, 'Cyberbraccio sinistro', 4], [7, 'Cybergamba destra', 3], [8, 'Cybergamba sinistra', 3],
+  [9, 'Cyberware interno'], [10, 'Cyberware esterno'], [11, 'Fashionware'], [12, 'Borgware'], [0, 'Altro'],
+];
 const CPR_ROLES = ['Rockerboy', 'Solo', 'Netrunner', 'Tech', 'Medtech', 'Media', 'Exec', 'Lawman', 'Fixer', 'Nomad'];
 // Abilità di ruolo per ruolo
 const CPR_ROLE_ABILITY = {
@@ -599,37 +705,52 @@ export const CYBERPUNK_RED = {
   effects: { settingText: 'Droghe, programmi, cyberware attivato: quanto durano e cosa cambiano.', sections: ['stat', 'combattimento', 'ab_0', 'ab_1', 'ab_2', 'ab_3', 'ab_4', 'ab_5', 'ab_6', 'ab_7', 'ab_8'] }, // statistiche che un effetto può cambiare
   id: 'cyberpunk-red',
   name: 'Cyberpunk RED',
+  icon: 'teschio', // disegno accanto al nome nella home (icons/condizioni)
   tagline: 'Edgerunner a Night City',
   description: 'Statistiche, abilità, punti ferita, umanità, armi, armatura, cyberware e lifepath.',
   // barra di partita: stato di salute, ferite critiche, condizioni personalizzate ed effetti a tempo
   // (niente concentrazione, indebolimento e privo di sensi, che sono di D&D)
-  status: { hp: 'pf', health: 'condizione', injuries: { key: 'ferite', name: 'ferita', effect: 'effetto' }, noConcentration: true, noExhaustion: true, noKO: true },
+  status: {
+    hp: 'pf', health: 'condizione', injuries: { key: 'ferite', name: 'ferita', effect: 'effetto' }, noConcentration: true, noExhaustion: true, noKO: true,
+    // promemoria nella barra di partita: un tocco porta alla sezione
+    alerts: [
+      { when: '@sp_testa_max > 0 && @sp_testa <= 0', label: 'Armatura sfondata · testa', note: 'SP della testa a 0', sec: 'armatura', level: 'grave' },
+      { when: '@sp_corpo_max > 0 && @sp_corpo <= 0', label: 'Armatura sfondata · corpo', note: 'SP del corpo a 0', sec: 'armatura', level: 'grave' },
+      { when: '@umanita_max > 0 && @umanita > 0 && @emp_att <= 2', label: 'Umanità bassa', note: 'EMP attuale {@emp_att}', sec: 'salute' },
+      { when: '@emp > 0 && @umanita <= 0', label: 'Umanità a zero', note: 'Umanità {@umanita}', sec: 'salute', level: 'grave' },
+    ],
+  },
   compact: [
-    ['Partita', ['salute', 'combattimento', 'armi', 'ferite']],
+    ['Partita', ['salute', 'combattimento', 'armatura', 'armi', 'azioni', 'ferite']],
     ['Abilità', ['stat', ...CPR_SKILLS.map((_, i) => `ab_${i}`)]],
-    ['Equipaggiamento', ['cyberware', 'equip', 'net']],
+    ['Equipaggiamento', ['cyberware', 'equip', 'alloggio', 'net']],
     ['Compagni', ['compagni']],
   ],
   builtin: true,
   version: 1,
   theme: 'cyber',
+  tabIcons: { Principale: 'teschio', Abilità: 'processore', Equipaggiamento: 'cyberocchio', Compagni: 'drone', Storia: 'cybercuore', Note: 'note' },
   sections: [
     // ---- tab Principale ----
+    // nell'ordine della scheda ufficiale: chi sei, statistiche, salute, armatura e armi, ferite
     {
       id: 'info', title: 'Edgerunner', tab: 'Principale', columns: 4,
       fields: [
         { key: 'ritratto', label: 'Ritratto', type: 'image', rowSpan: 2 },
         { key: 'ruolo', label: 'Ruolo', type: 'text', suggestions: CPR_ROLES, placeholder: 'Scegli o scrivi' },
         { key: 'ruolo_abilita', label: 'Abilità di ruolo', type: 'computed', formula: roleAbility, showIf: '@ruolo != ""' },
-        { key: 'rango', label: 'Rango', type: 'number', default: 4 },
+        { key: 'rango', label: 'Rango', type: 'number', default: 4, sub: 'dell\'abilità di ruolo' },
         { key: 'reputazione', label: 'Reputazione', type: 'number' },
         { key: 'pm', label: 'Punti miglioramento', type: 'number' },
-        { key: 'eddies', label: 'Eurodollari (eb)', type: 'number' },
       ],
     },
     {
+      // FORT ed EMP mostrano anche il valore di adesso (punti fortuna rimasti, EMP abbassata dall'umanità)
       id: 'stat', title: 'Statistiche', tab: 'Principale', columns: 5, tiles: true,
-      fields: CPR_STATS.map(([key, short, name]) => ({ key, label: short, type: 'number', default: 5, sub: name })),
+      fields: CPR_STATS.map(([key, short, name]) => ({
+        key, label: short, type: 'number', default: 5,
+        sub: key === 'emp' ? `${name} · ora {@emp_att}` : key === 'fort' ? `${name} · ora {@fortuna}` : name,
+      })),
     },
     {
       id: 'salute', title: 'Salute', tab: 'Principale', columns: 3,
@@ -641,11 +762,12 @@ export const CYBERPUNK_RED = {
           formula: 'if(@pf <= 0, "Morente", if(@pf < ceil(@pf_max / 2), "Gravemente ferito", if(@pf < @pf_max, "Leggermente ferito", "Illeso")))',
           sub: '{if(@pf <= 0, "−4 alle azioni, −6 MOV", if(@pf < ceil(@pf_max / 2), "−2 alle azioni", concat("gravemente ferito sotto ", ceil(@pf_max / 2))))}',
         },
-        { key: 'umanita', label: 'Umanità', type: 'resource', max: '@emp * 10', span: 2 },
-        { key: 'emp_att', label: 'EMP attuale', type: 'computed', formula: 'floor(@umanita / 10)', tile: true, sub: 'Umanità ÷ 10' },
+        // umanità massima = EMP × 10 meno la perdita scritta nella lista del cyberware
+        { key: 'umanita', label: 'Umanità', type: 'resource', max: 'max(0, @emp * 10 - @um_persa)', span: 2 },
+        { key: 'emp_att', label: 'EMP attuale', type: 'computed', formula: 'floor(min(@umanita, @umanita_max) / 10)', tile: true, sub: 'Umanità ÷ 10' },
+        { key: 'fortuna', label: 'Punti fortuna', type: 'resource', max: '@fort', emphasis: 'compact' },
         { key: 'ts_morte', label: 'Tiro salvezza contro morte', type: 'computed', formula: '@cor', tile: true, sub: 'penalità +{@pen_morte}' },
         { key: 'pen_morte', label: 'Penalità ai tiri contro morte', type: 'number' },
-        { key: 'fortuna', label: 'Punti fortuna', type: 'resource', max: '@fort', emphasis: 'compact' },
       ],
     },
     {
@@ -653,12 +775,22 @@ export const CYBERPUNK_RED = {
       fields: [
         { key: 'iniziativa', label: 'Iniziativa', type: 'computed', formula: '@rif', sub: 'RIF + 1d10', tile: true },
         { key: 'movimento', label: 'Movimento', type: 'computed', formula: '@mov * 2', sub: 'metri per azione', tile: true },
-        { key: 'sp_testa', label: 'SP testa', type: 'resource', max: '@sp_testa_max', editableMax: true, emphasis: 'compact' },
-        { key: 'sp_testa_max', label: 'SP testa massima', type: 'number', default: 0, hidden: true },
-        { key: 'sp_corpo', label: 'SP corpo', type: 'resource', max: '@sp_corpo_max', editableMax: true, emphasis: 'compact' },
-        { key: 'sp_corpo_max', label: 'SP corpo massima', type: 'number', default: 0, hidden: true },
-        { key: 'contatori_liberi', label: 'Contatori', type: 'counters' },
+        { key: 'contatori_liberi', label: 'Contatori', type: 'counters', span: 2 },
       ],
+    },
+    {
+      // una riga per testa, corpo e scudo: cosa indossi, SP (si consuma con i colpi) e penalità
+      id: 'armatura', title: 'Armatura', tab: 'Principale', columns: 3,
+      fields: [
+        ['testa', 'Testa', 'SP testa', 'es. Giubbotto leggero'],
+        ['corpo', 'Corpo', 'SP corpo', 'es. Giacca corazzata'],
+        ['scudo', 'Scudo', 'PF scudo', 'es. Scudo balistico'],
+      ].flatMap(([k, label, sp, ph]) => [
+        { key: `arm_${k}`, label, type: 'text', placeholder: ph },
+        { key: `sp_${k}`, label: sp, type: 'resource', max: `@sp_${k}_max`, editableMax: true, emphasis: 'compact' },
+        { key: `sp_${k}_max`, label: `${sp} massima`, type: 'number', default: 0, hidden: true },
+        { key: `pen_${k}`, label: 'Penalità', type: 'number', ...(k === 'testa' ? { sub: 'a RIF, DES e MOV' } : {}) }, // la nota una volta sola
+      ]),
     },
     {
       id: 'armi', title: 'Armi', tab: 'Principale', columns: 1,
@@ -668,51 +800,118 @@ export const CYBERPUNK_RED = {
           { key: 'abilita', label: 'Abilità', type: 'select', options: ['', ...CPR_WEAPON_SKILLS.map(([l]) => l)], width: 2 },
           { key: 'tiro', label: 'Tiro', type: 'computed', formula: weaponRoll, size: 4 },
           { key: 'danni', label: 'Danni', type: 'text', size: 5 },
+          // caricatore: colpi rimasti / capienza, con − e ↺ (ricarica); "munizioni" è la vecchia colonna a testo
+          { key: 'colpi', label: 'Caricatore', type: 'ammo', max: 'caricatore', size: 9.4 },
+          { key: 'munizioni', label: 'Munizioni', type: 'text', size: 6, ifAny: true },
           { key: 'rof', label: 'CdF', type: 'number', size: 3.6 },
-          { key: 'munizioni', label: 'Munizioni', type: 'text', size: 6 },
           { key: 'note', label: 'Note', type: 'notes' },
         ],
       }],
     },
     {
-      id: 'ferite', title: 'Ferite critiche', tab: 'Principale', columns: 1,
+      // cosa puoi fare nel turno (un'azione e un movimento): armi, cyberware spuntato "In azione",
+      // programmi del Netrunner e le azioni comuni come promemoria. Niente tiri né calcoli
+      id: 'azioni', title: 'Azioni disponibili', tab: 'Principale', columns: 1,
       fields: [{
-        key: 'ferite', label: '', type: 'list', columns: [
-          { key: 'ferita', label: 'Ferita', type: 'text', width: 2 },
-          { key: 'effetto', label: 'Effetto', type: 'text', width: 3 },
-          { key: 'note', label: 'Note', type: 'notes' },
-        ],
+        key: 'azioni_disp', label: '', type: 'resources', actionsOnly: true,
+        settingText: 'Armi, cyberware e azioni comuni, divisi tra azione e movimento.',
+        actions: {
+          filters: ['Azione', 'Movimento', 'Net'],
+          weapons: { list: 'armi', name: 'arma', skill: 'abilita', base: 'tiro', damage: 'danni', rof: 'rof', ammo: 'colpi', ammoMax: 'caricatore' },
+          gear: { list: 'cyberware', name: 'nome', flag: 'azione', sub: 'dati' },
+          programs: { list: 'programmi', name: 'nome', sub: 'classe', type: 'Net', stats: [['atk', 'ATK'], ['def', 'DEF']] },
+          common: CPR_COMMON_ACTIONS,
+        },
       }],
     },
+    {
+      id: 'ferite', title: 'Ferite critiche e dipendenze', tab: 'Principale', columns: 2,
+      fields: [
+        {
+          key: 'ferite', label: 'Ferite critiche', type: 'list', span: 1, columns: [
+            { key: 'ferita', label: 'Ferita', type: 'text', width: 2 },
+            { key: 'effetto', label: 'Effetto', type: 'text', width: 3 },
+            { key: 'note', label: 'Note', type: 'notes' },
+          ],
+        },
+        {
+          key: 'dipendenze', label: 'Dipendenze', type: 'list', span: 1, columns: [
+            { key: 'sostanza', label: 'Dipendenza', type: 'text', width: 2 },
+            { key: 'effetto', label: 'Effetto', type: 'text', width: 3 },
+            { key: 'note', label: 'Note', type: 'notes' },
+          ],
+        },
+      ],
+    },
+    // ---- tab Abilità: prima l'abilità di ruolo (solo per quel ruolo), poi le abilità ----
+    ...CPR_ROLE_SECTIONS,
     // ---- tab Abilità ----
+    // le abilità di EMP usano l'EMP attuale (abbassata dalla perdita di umanità);
+    // ×2: abilità che costano il doppio dei punti miglioramento
     ...CPR_SKILLS.map(([cat, skills], i) => ({
       id: `ab_${i}`, title: cat, tab: 'Abilità', columns: 3,
-      fields: skills.map(([key, label, stat]) => ({
-        key, label: `${label} (${CPR_SHORT[stat]})`, type: 'skill', input: 'number', max: 10, signed: false, formula: `@${stat} + @this`,
+      fields: skills.map(([key, label, stat, multi]) => ({
+        key, label: `${label} (${CPR_SHORT[stat]})`, type: 'skill', input: 'number', max: 10, signed: false,
+        formula: `@${stat === 'emp' ? 'emp_att' : stat} + @this`, ...(multi ? { multi } : {}), ...(CPR_X2.has(key) ? { x2: true } : {}),
       })),
     })),
     // ---- tab Equipaggiamento ----
     {
+      // diviso per parte del corpo come nella scheda ufficiale; "Altro" raccoglie quelli senza parte
+      // (anche i vecchi, scritti quando la posizione era una colonna di testo, che resta finché è piena)
       id: 'cyberware', title: 'Cyberware', tab: 'Equipaggiamento', columns: 4,
       fields: [
         {
-          key: 'cyberware', label: '', type: 'list', span: 4, scroll: true, columns: [
+          key: 'cyberware', label: '', type: 'list', span: 4, groupBy: 'parte', addLabel: 'Aggiungi', itemLabel: ['impianto', 'impianti'],
+          // spazi: le opzioni occupate nei gruppi che hanno una capienza ("2/3 spazi" accanto al nome)
+          groups: CPR_BODY.map(([value, label, cap]) => ({ value, label, ...(cap ? { cap } : {}) })), slotCol: 'spazi',
+          columns: [
+            { key: 'parte', label: 'Parte del corpo', type: 'number' },
             { key: 'nome', label: 'Cyberware', type: 'text', width: 3, emoji: 'icona' },
-            { key: 'posizione', label: 'Posizione', type: 'text', width: 2 },
+            { key: 'dati', label: 'Dati', type: 'text', width: 4 },
+            { key: 'posizione', label: 'Posizione', type: 'text', width: 2, ifAny: true },
+            { key: 'spazi', label: 'Spazi', title: 'Spazi occupati tra le opzioni (vuoto per il pezzo di base)', type: 'number', size: 4.6 },
             { key: 'um', label: 'Perdita', title: 'Perdita di umanità', type: 'number', size: 5.5 },
+            { key: 'azione', label: 'In azione', title: 'Si usa in combattimento: compare nelle azioni disponibili', type: 'checkbox' },
             { key: 'note', label: 'Note', type: 'notes' },
           ],
         },
-        { key: 'um_persa', label: 'Umanità persa con il cyberware', type: 'computed', formula: 'sum(@cyberware.um)', span: 2 },
+        { key: 'um_persa', label: 'Umanità persa con il cyberware', type: 'computed', formula: 'sum(@cyberware.um)', span: 2, sub: 'tolta dall\'umanità massima' },
       ],
     },
     {
-      id: 'equip', title: 'Equipaggiamento', tab: 'Equipaggiamento', columns: 1,
+      id: 'equip', title: 'Equipaggiamento', tab: 'Equipaggiamento', columns: 3,
+      fields: [
+        {
+          key: 'equipaggiamento', label: '', type: 'list', span: 3, scroll: true, columns: [
+            { key: 'oggetto', label: 'Oggetto', type: 'text', width: 3, emoji: 'icona' },
+            { key: 'note', label: 'Note', type: 'notes' },
+            { key: 'qta', label: 'Qtà', type: 'number', size: 4.2 },
+          ],
+        },
+        { key: 'munizioni', label: 'Munizioni', type: 'richtext', rows: 2, span: 2, placeholder: 'es. Pistola pesante ×50' },
+        { key: 'eddies', label: 'Eurodollari (eb)', type: 'number' },
+      ],
+    },
+    {
+      id: 'alloggio', title: 'Alloggio', tab: 'Equipaggiamento', columns: 3,
+      fields: [
+        { key: 'alloggio', label: 'Casa', type: 'text', placeholder: 'es. Monolocale' },
+        { key: 'affitto', label: 'Affitto', type: 'text', placeholder: 'es. 500 eb al mese' },
+        { key: 'stile_vita', label: 'Stile di vita', type: 'text', placeholder: 'es. Cibo in scatola' },
+      ],
+    },
+    {
+      // Nomad: i veicoli della famiglia, una mini-scheda ciascuno (sempre presente, senza interruttore)
+      id: 'ruolo_nomad', title: 'Veicoli', tab: 'Equipaggiamento', columns: 1, showIf: '@ruolo == "Nomad"',
       fields: [{
-        key: 'equipaggiamento', label: '', type: 'list', scroll: true, columns: [
-          { key: 'oggetto', label: 'Oggetto', type: 'text', width: 3, emoji: 'icona' },
-          { key: 'note', label: 'Note', type: 'notes' },
-          { key: 'qta', label: 'Qtà', type: 'number', size: 4.2 },
+        key: 'veicoli', label: '', type: 'companions', always: true, single: true, phIcon: 'gear',
+        texts: { new: 'Nuovo veicolo', namePh: 'es. Moto da corsa, Furgone blindato', tipoPh: 'es. Moto, auto, barca', del: 'Eliminare il veicolo?',
+          empty: 'I veicoli della famiglia: ognuno con la sua mini-scheda.', add: 'Aggiungi veicolo', hp: 'PSS', hpLong: 'Punti struttura', hpMax: 'Punti struttura massimi',
+          hint: 'Armi montate, migliorie e il resto si aggiungono come voci, sotto la mini-scheda.' },
+        stats: [
+          { key: 'posti', label: 'Posti', placeholder: 'es. 2' },
+          { key: 'vel', label: 'Velocità', placeholder: 'es. 20 MOV' },
         ],
       }],
     },
@@ -721,6 +920,10 @@ export const CYBERPUNK_RED = {
       fields: [
         { key: 'cyberdeck', label: 'Cyberdeck', type: 'text', span: 2 },
         { key: 'slot_deck', label: 'Slot', type: 'number', default: 7 },
+        // interfaccia = rango dell'abilità di ruolo; azioni NET per turno secondo l'interfaccia
+        { key: 'interfaccia', label: 'Interfaccia', type: 'computed', formula: '@rango', tile: true, sub: 'rango dell\'abilità di ruolo' },
+        { key: 'azioni_net', label: 'Azioni NET', type: 'computed', formula: 'if(@rango >= 10, 5, if(@rango >= 7, 4, if(@rango >= 4, 3, 2)))', tile: true, sub: 'per turno' },
+        { key: 'slot_usati', label: 'Slot occupati', type: 'computed', formula: 'count(@programmi.nome)', tile: true, sub: 'su {@slot_deck}' },
         {
           key: 'programmi', label: 'Programmi', type: 'list', span: 3, scroll: true, columns: [
             { key: 'nome', label: 'Programma', type: 'text', width: 3 },
@@ -733,38 +936,65 @@ export const CYBERPUNK_RED = {
         },
       ],
     },
-    // ---- tab Storia (lifepath) ----
     // ---- tab Compagni (facoltativa, dalle impostazioni: spenta nei personaggi nuovi) ----
     {
       // droni, animali, alleati: una mini-scheda ciascuno
-      id: 'compagni', title: 'Compagni e droni', tab: 'Compagni', option: 'companions', columns: 1,
-      fields: [{ key: 'compagni', label: '', type: 'companions', settingText: 'Droni, animali, alleati: una mini-scheda ciascuno.', stats: [
+      id: 'compagni', title: 'Compagni e droni', settingIcon: 'drone', tab: 'Compagni', option: 'companions', columns: 1,
+      fields: [{ key: 'compagni', label: '', type: 'companions', phIcon: 'drone', texts: { namePh: 'es. Drone da ricognizione, Cane cibernetico', tipoPh: 'es. Drone, animale, alleato', empty: 'Droni, animali, alleati: ognuno con la sua mini-scheda.', hint: 'Armi, programmi e il resto si aggiungono come voci, sotto la mini-scheda.' }, settingText: 'Droni, animali, alleati: una mini-scheda ciascuno.', stats: [
         { key: 'sp', label: 'SP', placeholder: 'es. 11' },
         { key: 'mov', label: 'MOV', placeholder: 'es. 4' },
       ] }],
     },
+    // ---- tab Storia (lifepath) ----
     {
-      id: 'lifepath', title: 'Lifepath', tab: 'Storia', columns: 2,
+      id: 'identita', title: 'Identità', tab: 'Storia', columns: 2,
       fields: [
-        ['origine', 'Origine culturale'], ['personalita', 'Personalità'], ['abbigliamento', 'Stile di abbigliamento'],
-        ['capelli', 'Acconciatura'], ['vezzo', 'Vezzo da cui non ti separi mai'], ['valori', 'Cosa conta di più per te'],
-        ['persone', 'Cosa pensi della gente'], ['persona', 'La persona più importante'], ['oggetto_caro', 'Il tuo oggetto più caro'],
-        ['famiglia', 'Origini familiari'], ['infanzia', 'Ambiente dell\'infanzia'], ['crisi', 'Crisi familiare'],
-      ].map(([key, label]) => ({ key, label, type: 'text', span: 1 })),
-    },
-    {
-      id: 'relazioni', title: 'Amici, nemici e amori', tab: 'Storia', columns: 3,
-      fields: [
-        { key: 'amici', label: 'Amici', type: 'richtext', rows: 3 },
-        { key: 'nemici', label: 'Nemici', type: 'richtext', rows: 3 },
-        { key: 'amori', label: 'Amori tragici', type: 'richtext', rows: 3 },
+        ...[
+          ['alias', 'Alias'], ['origine', 'Origine culturale'], ['personalita', 'Personalità'], ['abbigliamento', 'Stile di abbigliamento'],
+          ['capelli', 'Acconciatura'], ['vezzo', 'Vezzo da cui non ti separi mai'],
+        ].map(([key, label]) => ({ key, label, type: 'text', span: 1 })),
+        { key: 'moda', label: 'Moda', type: 'richtext', rows: 2, span: 2, placeholder: 'Cosa indossi di solito' },
       ],
     },
     {
-      id: 'obiettivi', title: 'Obiettivi e storia', tab: 'Storia', columns: 1,
+      id: 'lifepath', title: 'Lifepath', tab: 'Storia', columns: 2,
       fields: [
-        { key: 'obiettivi', label: 'Obiettivi di vita', type: 'richtext', rows: 3 },
-        { key: 'biografia', label: 'Storia del personaggio', type: 'richtext', rows: 6, placeholder: 'Da dove viene, cosa ha vissuto, cosa cerca… Tocca per scrivere.' },
+        ...[
+          ['valori', 'Cosa conta di più per te'], ['persone', 'Cosa pensi della gente'], ['persona', 'La persona più importante'],
+          ['oggetto_caro', 'Il tuo oggetto più caro'], ['famiglia', 'Origini familiari'], ['infanzia', 'Ambiente dell\'infanzia'],
+          ['crisi', 'Crisi familiare'],
+        ].map(([key, label]) => ({ key, label, type: 'text', span: 1 })),
+        { key: 'obiettivi', label: 'Obiettivi di vita', type: 'richtext', rows: 2, span: 2 },
+      ],
+    },
+    {
+      id: 'relazioni', title: 'Amici, amori e nemici', tab: 'Storia', columns: 2,
+      fields: [
+        { key: 'amici', label: 'Amici', type: 'richtext', rows: 3, span: 1 },
+        { key: 'amori', label: 'Amori tragici', type: 'richtext', rows: 3, span: 1 },
+        {
+          key: 'nemici_lista', label: 'Nemici', type: 'list', span: 2, scroll: true, columns: [
+            { key: 'chi', label: 'Chi è', type: 'text', width: 2 },
+            { key: 'causa', label: 'Cosa l\'ha causato', type: 'text', width: 3 },
+            { key: 'mezzi', label: 'Cosa può farti', type: 'text', width: 3 },
+            { key: 'esito', label: 'Cosa succederà', type: 'text', width: 3 },
+          ],
+        },
+        // testo libero dei nemici di prima della tabella: si vede solo se c'è scritto qualcosa
+        { key: 'nemici', label: 'Altre note sui nemici', type: 'richtext', rows: 2, span: 2, showIf: '@nemici != ""' },
+      ],
+    },
+    {
+      id: 'ruolo_storia', title: 'Ruolo e reputazione', tab: 'Storia', columns: 2,
+      fields: [
+        { key: 'lifepath_ruolo', label: 'Lifepath di ruolo', type: 'richtext', rows: 3, span: 1 },
+        { key: 'eventi_rep', label: 'Eventi di reputazione', type: 'richtext', rows: 3, span: 1, placeholder: 'Cosa hai fatto che la gente ricorda' },
+      ],
+    },
+    {
+      id: 'obiettivi', title: 'Storia del personaggio', tab: 'Storia', columns: 1,
+      fields: [
+        { key: 'biografia', label: '', type: 'richtext', rows: 6, placeholder: 'Da dove viene, cosa ha vissuto, cosa cerca… Tocca per scrivere.' },
       ],
     },
     // ---- tab Note ----

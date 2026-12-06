@@ -45,6 +45,21 @@ const CHANGES_2024 = {
 };
 export const CONDITIONS_2024 = CONDITIONS.map(([id, name, effect]) => [id, name, CHANGES_2024[id] || effect]);
 
+// Icone delle condizioni del manuale (e di concentrazione e indebolimento): in icons/condizioni/<id>.png,
+// disegni neri su fondo trasparente usati come maschera, così prendono il colore del tema.
+const COND_ICONS = new Set(['accecato', 'affascinato', 'afferrato', 'assordato', 'avvelenato', 'incapacitato', 'invisibile', 'paralizzato',
+  'pietrificato', 'prono', 'spaventato', 'stordito', 'privo_di_sensi', 'trattenuto', 'concentrazione', 'indebolimento', 'effetto', 'clessidra', 'infinito', 'pergamena', 'ispirazione', 'azione', 'privilegio', 'forma', 'compagno', 'drago', 'teschio', 'drone', 'zaino', 'libro', 'note', 'cyberocchio', 'processore', 'cybercuore', 'd4', 'd6', 'd8', 'd10', 'd12', 'd20']);
+export const hasConditionIcon = (id) => COND_ICONS.has(id);
+
+/** L'icona della condizione `id` (null se non ce n'è una, es. condizioni personalizzate). */
+export function conditionIcon(id) {
+  if (!COND_ICONS.has(id)) return null;
+  const el = h('span', { class: 'cond-ico', 'aria-hidden': 'true' });
+  // indirizzo completo: la finestra mobile non ha un indirizzo suo da cui partire
+  el.style.setProperty('--ico', `url("${new URL(`icons/condizioni/${id}.png`, location.href).href}")`);
+  return el;
+}
+
 /** Condizioni del manuale per la scheda `sysId` (D&D: regole 2014 o 2024; le altre schede solo personalizzate). */
 const MANUAL = { dnd5e: CONDITIONS, dnd2024: CONDITIONS_2024 };
 export const manualConditions = (sysId) => (sysId ? MANUAL[sysId] || [] : CONDITIONS);
@@ -132,7 +147,7 @@ export async function openConditionList(sysId) {
     const manual = all.filter((c) => !c.custom && match(c));
     frame.setCount(t('{n} condizioni', { n: custom.length + manual.length }));
     const row = (c) => libraryRow({
-      badge: icon(c.custom ? 'edit' : 'list'), badgeCls: c.custom ? 'mine' : '',
+      badge: conditionIcon(c.id) || icon(c.custom ? 'edit' : 'list'), badgeCls: c.custom ? 'mine' : '',
       name: c.name, q: query, sub: c.effect || t('Nessun effetto scritto'), clamp: true,
       onClick: c.custom ? async () => { if (await editCondition(c, sysId)) draw(); } : null,
     });

@@ -10,6 +10,7 @@ import { setImageSize, compressImage, putImage, getImage, newImageId, imageUrl }
 import { cropImage } from './cropper.js';
 import { trimAudio, trimRange, fmtTime } from './audio-trim.js';
 import { needsConcentration } from './status.js';
+import { conditionIcon } from './conditions.js';
 import { openSpellList } from './views/spell-list.js';
 import { reveal, findTarget } from './search.js';
 import { t as tr, tValues, toStored, locale } from './i18n.js';
@@ -165,7 +166,9 @@ export function renderSheet({ system, values, onChange, options = { weight: true
       if (btn) bar.scrollTo({ left: btn.offsetLeft - (bar.clientWidth - btn.offsetWidth) / 2, behavior: 'smooth' });
       onTab?.(tabs[i].name);
     };
-    tabs.forEach((t, i) => bar.append(h('button', { type: 'button', role: 'tab', class: 'tab', onclick: () => select(i) }, tr(t.name))));
+    // disegno accanto al nome (es. Principale): lo mostra solo il CSS su computer, su telefono la barra resta stretta
+    const tabIco = (name) => { const el = system.tabIcons?.[name] && conditionIcon(system.tabIcons[name]); el?.classList.add('tab-ico', `tab-ico-${system.tabIcons[name]}`); return el || null; };
+    tabs.forEach((t, i) => bar.append(h('button', { type: 'button', role: 'tab', class: 'tab', onclick: () => select(i) }, tabIco(t.name), tr(t.name))));
     root.append(bar);
     // sfumatura sui bordi quando le tab scorrono di lato: dice che ce ne sono altre da quella parte
     const fade = () => {
@@ -475,6 +478,59 @@ function valueDisplay(getter, signed, cls = 'val', manualKey) {
   };
 }
 
+// Abilità che si possono avere più volte (f.multi = esempio, es. una lingua o una scienza): sotto il
+// nome si scrive quale (valori[chiave_spec]) e "+" aggiunge altre righe (valori[chiave_altre] =
+// [{ spec, liv }]) con lo stesso calcolo, dove il livello prende il posto di @this.
+function skillCopies(f, ctx, wrap, baseName, top) {
+  const specKey = `${f.key}_spec`;
+  const copiesKey = `${f.key}_altre`;
+  const copies = () => (Array.isArray(ctx.values[copiesKey]) ? ctx.values[copiesKey] : []);
+  const shortName = (tr(f.label) || '').replace(/\s*\([^()]*\)$/, '');
+  const stat = /\(([^()]+)\)$/.exec(tr(f.label) || '')?.[1];
+  const specInput = (get, put, aria) => {
+    const el = h('input', { type: 'text', class: 'input skill-spec', placeholder: tr(f.multi), 'aria-label': aria, oninput: (e) => put(e.target.value.trim() ? e.target.value : undefined) });
+    ctx.updaters.push(() => { if (!isFocused(el)) el.value = get() ?? ''; });
+    return el;
+  };
+  baseName.append(specInput(() => ctx.values[specKey], (v) => ctx.set(specKey, v), tr('{nome}: quale', { nome: shortName })));
+  baseName.classList.add('has-spec');
+  const list = h('div', { class: 'skill-copies' });
+  const rows = []; // { val, spec, lvl } delle righe disegnate
+  const save = (fn) => { const next = copies().map((c) => ({ ...c })); fn(next); ctx.set(copiesKey, next.length ? next : undefined); };
+  const draw = () => {
+    rows.length = 0;
+    list.replaceChildren(...copies().map((_, i) => {
+      const val = h('output', { class: 'skill-val' });
+      const spec = specInput(() => copies()[i]?.spec, (v) => save((n) => { if (n[i]) n[i].spec = v || ''; }), tr('{nome}: quale', { nome: shortName }));
+      const lvl = h('input', { type: 'number', class: 'input skill-lvl', min: 0, max: top, inputmode: 'numeric', placeholder: '0', 'aria-label': tr('Livello'),
+        oninput: (e) => { const n = parseNum(e.target.value); save((c) => { if (c[i]) c[i].liv = n === '' ? 0 : Math.max(0, Math.min(top, Math.floor(n))); }); } });
+      const del = h('button', { type: 'button', class: 'icon-btn skill-copy-del', title: tr('Rimuovi'), 'aria-label': tr('Rimuovi'),
+        onclick: () => { save((n) => n.splice(i, 1)); draw(); } }, icon('x'));
+      const row = h('div', { class: 'skill-row skill-copy' }, val,
+        h('span', { class: 'skill-name has-spec' }, shortName, stat ? h('small', { class: 'skill-stat' }, stat) : null, spec), del, lvl); // il livello resta in colonna con quello della prima riga
+      rows.push({ row, val, lvl, i });
+      return row;
+    }));
+    update();
+  };
+  const update = () => {
+    const e = ctx.getEngine();
+    for (const r of rows) {
+      const liv = toNum(copies()[r.i]?.liv);
+      if (!isFocused(r.lvl)) r.lvl.value = liv || '';
+      const v = e.safe(() => e.ownFormula(String(f.formula || '@this').replace(/@this\b/g, `(${liv})`), f));
+      r.val.textContent = v.ok ? formatValue(v.value, f.signed !== false) : '⚠';
+      r.row.dataset.level = liv > 0 ? '1' : '0';
+    }
+  };
+  ctx.updaters.push(update);
+  const add = h('button', { type: 'button', class: 'btn ghost small skill-copy-add', onclick: () => { save((n) => n.push({ spec: '', liv: 0 })); draw(); list.lastElementChild?.querySelector('.skill-spec')?.focus(); } },
+    icon('plus'), tr('Aggiungi'));
+  add.setAttribute('aria-label', `${tr('Aggiungi')}: ${shortName}`);
+  wrap.append(list, add);
+  draw();
+}
+
 // Un valore calcolato diventa modificabile: un tocco apre una finestra dove
 // scriverlo a mano (o tornare al calcolo automatico).
 function makeEditable(el, ctx, { key, label: text, signed, auto }) {
@@ -512,6 +568,10 @@ function makeEditable(el, ctx, { key, label: text, signed, auto }) {
 
 // Casella che dalle impostazioni diventa un contatore (es. ispirazione): − numero + e un massimo
 // facoltativo, salvato in "<chiave>_max". Prima era vero/falso: "vero" vale 1.
+// icona di una voce delle azioni disponibili: attacco (mano), incantesimo (pergamena), privilegio (figura con l'aura)
+// icona della voce: attacco, incantesimo / programma, azione comune, privilegio / cyberware
+const actIcon = (kind) => conditionIcon(kind === 'atk' ? 'azione' : kind === 'inc' || kind === 'net' ? 'pergamena' : kind === 'base' ? 'effetto' : 'privilegio');
+
 function checkCounter(f, ctx, wrap) {
   const maxKey = `${f.key}_max`;
   const maxOf = () => { const m = Math.floor(Number(ctx.values[maxKey])); return Number.isFinite(m) && m > 0 ? Math.min(99, m) : null; };
@@ -634,7 +694,9 @@ const FIELD_RENDERERS = {
     });
     // "Acrobazia (Des)" → nome + caratteristica in piccolo
     const m = /^(.*?)\s*\(([^()]+)\)$/.exec(tr(f.label) || '');
-    const name = h('span', { class: 'skill-name' }, m ? m[1] : tr(f.label), m ? h('small', { class: 'skill-stat' }, m[2]) : null);
+    const name = h('span', { class: 'skill-name' }, m ? m[1] : tr(f.label), m ? h('small', { class: 'skill-stat' }, m[2]) : null,
+      // x2: costa il doppio dei punti per migliorare
+      f.x2 ? h('small', { class: 'skill-x2', title: tr('Costa il doppio per migliorare') }, '×2') : null);
     // passive: valore passivo da mostrare sotto il nome (es. Percezione → percezione passiva)
     if (f.passive) {
       const pas = h('small', { class: 'skill-passive', title: tr('Valore passivo') });
@@ -643,6 +705,7 @@ const FIELD_RENDERERS = {
     }
     row.append(d.el, name, pips);
     wrap.append(row);
+    if (f.multi) skillCopies(f, ctx, wrap, name, numeric ? top : levels);
   },
 
   resource(f, ctx, wrap) {
@@ -1003,7 +1066,8 @@ const FIELD_RENDERERS = {
     if (f.counterOption && ctx.options?.[f.counterOption]) { checkCounter(f, ctx, wrap); return; }
     // Interruttore a "carta": tutta l'area è cliccabile e lo stato si vede a colpo d'occhio.
     const input = h('input', { type: 'checkbox', class: 'toggle-input', checked: !!raw(f, ctx), onchange: (e) => ctx.set(f.key, e.target.checked) });
-    wrap.append(h('label', { class: 'toggle' }, input,
+    // con counterOption (es. l'ispirazione) la casella è senza riquadro, come quando diventa un contatore
+    wrap.append(h('label', { class: `toggle${f.counterOption ? ' plain' : ''}` }, input,
       h('span', { class: 'toggle-box', 'aria-hidden': 'true' }, icon('check')),
       h('span', { class: 'toggle-text' }, tr(f.label) || f.key)));
   },
@@ -1094,9 +1158,14 @@ const FIELD_RENDERERS = {
     const hasCounters = () => Array.isArray(ctx.values[f.counters]) && ctx.values[f.counters].length > 0;
     box.append(slotHead, slotBox, featHead, featBox, ctrHead || '', ctrBox || '', actHead, actBox);
     wrap.append(box);
+    // actionsOnly: solo le azioni disponibili (es. Cyberpunk RED, senza slot né usi), in una sezione tutta loro
+    if (f.actionsOnly) {
+      box.replaceChildren(actBox);
+      if (ctx.print) { ctx.updaters.push(() => wrap.closest('.sec')?.remove()); return; }
+    }
     // su carta è già nelle altre sezioni; e si può togliere dalle impostazioni della scheda.
     // Restano solo i contatori, se ce ne sono (non sono altrove nella scheda)
-    if (ctx.print || ctx.options?.noResources) {
+    if (!f.actionsOnly && (ctx.print || ctx.options?.noResources)) {
       box.replaceChildren(...(ctrField ? [ctrHead, ctrBox] : []));
       ctx.updaters.push(() => { if (!hasCounters()) wrap.closest('.sec')?.remove(); });
       return;
@@ -1188,7 +1257,8 @@ const FIELD_RENDERERS = {
 
     // ---- azioni disponibili: attacchi, incantesimi preparati e trucchetti, privilegi con "Si usa con".
     // Solo un promemoria di cosa si può fare: niente tiri né calcoli. Ogni voce si può nascondere.
-    const ACTION_FILTERS = ['Azione', 'Azione bonus', 'Reazione', 'Altro'];
+    // f.actions (dalla scheda): filtri e fonti delle voci, al posto di quelle di D&D
+    const ACTION_FILTERS = f.actions?.filters || ['Azione', 'Azione bonus', 'Reazione', 'Altro'];
     const ACTION_SHORT = { 'Azione bonus': 'Bonus' };
     let filter = '', expanded = false, actSig = '';
     const SHOWN = 6; // oltre queste, "Mostra tutte"
@@ -1200,9 +1270,54 @@ const FIELD_RENDERERS = {
       return 'Altro';
     };
     const hiddenList = () => (Array.isArray(ctx.values._azioni_nascoste) ? ctx.values._azioni_nascoste : []);
-    const collectActions = (eng) => {
+    const visibleSecOf = (eng) => (fld) => { const sec = sectionOf(fld); return (!fld.showIf || eng.visible(fld.showIf)) && (!sec?.showIf || eng.visible(sec.showIf)); };
+    // voci da una scheda che le descrive (f.actions): armi, cyberware spuntato, programmi, azioni comuni
+    const collectConfigured = (eng) => {
+      const cfg = f.actions;
+      const visibleSec = visibleSecOf(eng);
       const out = [];
-      const visibleSec = (fld) => { const sec = sectionOf(fld); return (!fld.showIf || eng.visible(fld.showIf)) && (!sec?.showIf || eng.visible(sec.showIf)); };
+      const listRows = (key) => {
+        const fld = allFields(sys).find((x) => x.key === key && x.type === 'list');
+        return fld && visibleSec(fld) ? { fld, rows: Array.isArray(ctx.values[key]) ? ctx.values[key] : [] } : { fld: null, rows: [] };
+      };
+      const join = (...xs) => xs.map((x) => String(x ?? '').trim()).filter(Boolean).join(' · ');
+      if (cfg.weapons) {
+        const { fld, rows } = listRows(cfg.weapons.list);
+        rows.forEach((r, i) => {
+          const name = String(r?.[cfg.weapons.name] || '').trim();
+          if (!name) return;
+          const roll = r?.[cfg.weapons.skill] ? eng.safe(() => eng.rowValue(fld, r, cfg.weapons.base)) : null;
+          const cap = toNum(r?.[cfg.weapons.ammoMax]);
+          const left = r?.[cfg.weapons.ammo] === '' || r?.[cfg.weapons.ammo] == null ? cap : toNum(r[cfg.weapons.ammo]);
+          out.push({ id: `atk:${name.toLowerCase()}`, kind: 'atk', type: 'Azione', name,
+            sub: join(roll?.ok ? tr('base {n}', { n: roll.value }) : '', r?.[cfg.weapons.damage], r?.[cfg.weapons.rof] ? tr('CdF {n}', { n: r[cfg.weapons.rof] }) : '', cap ? tr('{n}/{tot} colpi', { n: left, tot: cap }) : ''),
+            go: { fld, i } });
+        });
+      }
+      if (cfg.gear) {
+        const { fld, rows } = listRows(cfg.gear.list);
+        rows.forEach((r, i) => {
+          const name = String(r?.[cfg.gear.name] || '').trim();
+          if (!name || !r?.[cfg.gear.flag]) return;
+          out.push({ id: `cyber:${name.toLowerCase()}`, kind: 'cyber', type: 'Azione', name, sub: join(r?.[cfg.gear.sub]), go: { fld, i } });
+        });
+      }
+      if (cfg.programs) {
+        const { fld, rows } = listRows(cfg.programs.list);
+        rows.forEach((r, i) => {
+          const name = String(r?.[cfg.programs.name] || '').trim();
+          if (!name) return;
+          out.push({ id: `net:${name.toLowerCase()}`, kind: 'net', type: cfg.programs.type || 'Altro', name,
+            sub: join(r?.[cfg.programs.sub], ...(cfg.programs.stats || []).map(([k, l]) => (r?.[k] !== '' && r?.[k] != null ? `${l} ${r[k]}` : ''))), go: { fld, i } });
+        });
+      }
+      for (const [name, type, sub] of cfg.common || []) out.push({ id: `base:${String(name).toLowerCase()}`, kind: 'base', type, name: tr(name), sub: tr(sub) });
+      return out;
+    };
+    const collectActions = (eng) => {
+      if (f.actions) return collectConfigured(eng);
+      const out = [];
+      const visibleSec = visibleSecOf(eng);
       // attacchi
       const atkField = allFields(sys).find((x) => x.key === 'attacchi');
       if (atkField && visibleSec(atkField)) {
@@ -1246,11 +1361,22 @@ const FIELD_RENDERERS = {
     const goAction = (e) => {
       const root = wrap.closest('.sheet');
       if (!root) return;
+      if (!e.go) return; // azioni comuni: solo un promemoria
       if (e.go.feat) { goTo(e.go.feat); return; }
       const sec = root.querySelector(`.sec[data-sec="${sectionOf(e.go.fld)?.id}"]`);
       if (!sec) return;
       let el = null;
-      if (e.kind === 'atk') el = sec.querySelectorAll('table.list tbody tr')[e.go.i];
+      if (e.go.fld?.groupBy) {
+        // lista divisa in gruppi (es. cyberware per parte del corpo): si apre il gruppo della riga
+        const all = Array.isArray(ctx.values[e.go.fld.key]) ? ctx.values[e.go.fld.key] : [];
+        const values = (e.go.fld.groups || []).map((g) => (Array.isArray(g) ? g[0] : g.value));
+        const gOf = (r) => { const v = toNum(r?.[e.go.fld.groupBy]); return values.includes(v) ? v : values[0]; };
+        const g = gOf(all[e.go.i]);
+        const groupEl = () => sec.querySelector(`.lgroup[data-group="${g}"]`);
+        if (groupEl() && !groupEl().classList.contains('open')) groupEl().querySelector('.lgroup-head')?.click();
+        const nth = all.slice(0, e.go.i).filter((r) => gOf(r) === g).length;
+        el = groupEl()?.querySelectorAll('table.list tbody tr')[nth];
+      } else if (e.go.i !== undefined) el = sec.querySelectorAll('table.list tbody tr')[e.go.i];
       else {
         const groupEl = () => sec.querySelector(`.lgroup[data-group="${e.go.liv}"]`);
         if (groupEl() && !groupEl().classList.contains('open')) groupEl().querySelector('.lgroup-head')?.click(); // apre il livello
@@ -1278,12 +1404,11 @@ const FIELD_RENDERERS = {
       const chips = h('div', { class: 'act-chips', role: 'group', 'aria-label': tr('Filtra le azioni') },
         chip('', tr('Tutte'), visible.length),
         ...ACTION_FILTERS.filter((k) => counts[k]).map((k) => chip(k, tr(ACTION_SHORT[k] || k), counts[k])));
-      const ICONS = { atk: 'target', inc: 'wand', feat: 'book' };
       const list = visible.filter((e) => !filter || e.type === filter);
       const shown = expanded ? list : list.slice(0, SHOWN);
       const rows = shown.map((e) => h('div', { class: 'act-row' },
-        h('button', { type: 'button', class: 'act-main', title: tr('Vai alla voce'), onclick: () => goAction(e) },
-          h('span', { class: `act-ico ${e.kind}` }, icon(ICONS[e.kind])),
+        h('button', { type: 'button', class: `act-main${e.go ? '' : ' static'}`, title: e.go ? tr('Vai alla voce') : null, onclick: () => goAction(e) },
+          h('span', { class: `act-ico ${e.kind}` }, actIcon(e.kind)),
           h('span', { class: 'act-txt' }, h('strong', {}, e.name),
             h('small', {}, [filter ? '' : tr(e.type), e.sub].filter(Boolean).join(' · ')))),
         h('button', { type: 'button', class: 'act-hide', title: tr('Togli da questa sezione'), 'aria-label': tr('Togli {nome} da questa sezione', { nome: e.name }),
@@ -1436,7 +1561,9 @@ const FIELD_RENDERERS = {
   list(f, ctx, wrap) {
     const groupCol = f.groupBy ? (f.columns || []).find((c) => c.key === f.groupBy) : null;
     // in stampa le colonne "note" (finestre a comparsa) non servono
-    const cols = (f.columns || []).filter((c) => (!c.weight || ctx.showWeight) && (!c.needs || ctx.options?.[c.needs]) && c !== groupCol && !(ctx.print && c.type === 'notes'));
+    // ifAny: colonna che compare solo se qualche riga ha un valore (es. una colonna vecchia, tenuta per i dati già scritti)
+    const filled = (c) => (raw(f, ctx) || []).some((r) => String(r?.[c.key] ?? '').trim() !== '');
+    const cols = (f.columns || []).filter((c) => (!c.weight || ctx.showWeight) && (!c.needs || ctx.options?.[c.needs]) && c !== groupCol && !(ctx.print && c.type === 'notes') && (!c.ifAny || filled(c)));
     const scroll = !!f.scroll;
     const rows = () => {
       const v = raw(f, ctx);
@@ -1520,8 +1647,26 @@ const FIELD_RENDERERS = {
           });
           if (c.derive) derivedBoxes.push([c, box]);
           td.append(box);
+        } else if (c.type === 'ammo') {
+          // caricatore: colpi rimasti / capienza (c.max = chiave della capienza). − toglie un colpo,
+          // ↺ ricarica (torna alla capienza). Solo un contatore: il conto lo fa il giocatore
+          const cap = () => toNum(rows()[ri]?.[c.max]);
+          const left = () => { const x = rows()[ri]?.[c.key]; return x === '' || x == null ? cap() : toNum(x); };
+          const label = rowName(row) || tr(c.label);
+          if (ctx.print) td.append(h('span', { class: 'ammo-print' }, row[c.max] ? `${left()}/${cap()}` : ''));
+          else {
+            const cur = h('input', { type: 'number', inputmode: 'numeric', min: 0, class: 'input num ammo-cur', value: row[c.max] ? left() : '', 'aria-label': tr('{nome}: colpi rimasti', { nome: label }),
+              oninput: (e) => updateCell(ri, c.key, parseNum(e.target.value)) });
+            const max = h('input', { type: 'number', inputmode: 'numeric', min: 0, class: 'input num ammo-max', value: row[c.max] ?? '', placeholder: '–', 'aria-label': tr('{nome}: capienza del caricatore', { nome: label }),
+              oninput: (e) => { const n = parseNum(e.target.value); updateCell(ri, c.max, n === '' ? '' : Math.max(0, Math.floor(n))); if (!isFocused(cur)) cur.value = cap() ? left() : ''; } });
+            const shot = h('button', { type: 'button', class: 'ammo-btn', title: tr('Un colpo in meno'), 'aria-label': tr('{nome}: un colpo in meno', { nome: label }),
+              onclick: () => { const n = Math.max(0, left() - 1); updateCell(ri, c.key, n); cur.value = n; } }, '−');
+            const reload = h('button', { type: 'button', class: 'ammo-btn', title: tr('Ricarica'), 'aria-label': tr('{nome}: ricarica', { nome: label }),
+              onclick: () => { updateCell(ri, c.key, ''); cur.value = cap() || ''; } }, '↺');
+            td.append(h('div', { class: 'ammo' }, shot, cur, h('span', { class: 'ammo-sep' }, '/'), max, reload));
+          }
         } else if (c.type === 'number') {
-          td.append(h('input', { type: 'number', inputmode: 'decimal', step: 'any', class: 'input num', value: v ?? '', 'aria-label': tr(c.label), oninput: (e) => updateCell(ri, c.key, parseNum(e.target.value)) }));
+          td.append(h('input', { type: 'number', inputmode: 'decimal', step: 'any', class: 'input num', value: v ?? '', 'aria-label': tr(c.label), oninput: (e) => { updateCell(ri, c.key, parseNum(e.target.value)); if (groupCol && c.key === f.slotCol) drawCounts(); } }));
         } else if (c.type === 'select') {
           const sel = h('select', { class: 'input', 'aria-label': tr(c.label), onchange: (e) => updateCell(ri, c.key, e.target.value) },
             (c.options || []).map((o) => h('option', { value: o }, tr(o) || '—')));
@@ -1691,12 +1836,20 @@ const FIELD_RENDERERS = {
       let t = `${normal.length} ${normal.length === 1 ? one : many}`;
       if (f.countCheck && g.value !== 0 && normal.length) t += ` · ${normal.filter(({ row }) => row[f.countCheck.key]).length} ${tr(f.countCheck.label)}`;
       if (always.length) t += ` · ${always.length} ${tr(f.countExclude.label)}`;
+      // spazi: gruppi con una capienza (es. le opzioni di un cyberocchio): occupati / disponibili,
+      // sommando la colonna f.slotCol delle righe (chi occupa più spazi scrive il numero)
+      if (g.cap && f.slotCol) t += ` · ${tr('{n}/{tot} spazi', { n: list.reduce((a, { row }) => a + Math.max(0, toNum(row[f.slotCol])), 0), tot: g.cap })}`;
       return t;
     };
+    const overCap = (g, list) => !!(g.cap && f.slotCol && list.reduce((a, { row }) => a + Math.max(0, toNum(row[f.slotCol])), 0) > g.cap);
     const countEls = new Map();
     const drawCounts = () => {
       const all = rows().map((row, ri) => ({ row, ri }));
-      for (const g of groups) countEls.get(g.value)?.replaceChildren(countText(g, all.filter(({ row }) => groupOf(row) === g.value)));
+      for (const g of groups) {
+        const list = all.filter(({ row }) => groupOf(row) === g.value);
+        countEls.get(g.value)?.replaceChildren(countText(g, list));
+        countEls.get(g.value)?.classList.toggle('over', overCap(g, list));
+      }
     };
     let groupSig = '';
 
@@ -1716,7 +1869,7 @@ const FIELD_RENDERERS = {
       body.replaceChildren(...shownGroups.map((g) => {
         const list = all.filter(({ row }) => groupOf(row) === g.value);
         const open = isOpen(g, list.length);
-        const count = h('small', { class: 'lgroup-count' }, countText(g, list));
+        const count = h('small', { class: `lgroup-count${overCap(g, list) ? ' over' : ''}` }, countText(g, list));
         countEls.set(g.value, count);
         return h('div', { class: `lgroup${open ? ' open' : ''}${list.length ? '' : ' empty-group'}`, dataset: { group: String(g.value) } },
           h('button', { type: 'button', class: 'lgroup-head', 'aria-expanded': String(open), onclick: () => { setOpen(g.value, !open); rebuild(); } },
@@ -1904,11 +2057,10 @@ export async function editFeature(it, { child = false, isNew = false, simple = f
 // Azioni tolte dalla sezione "Azioni disponibili": si scelgono quelle da rimettere. Restituisce gli id scelti.
 async function pickHiddenActions(entries) {
   const chosen = new Set();
-  const ICONS = { atk: 'target', inc: 'wand', feat: 'book' };
   const rows = entries.map((e) => {
     const box = h('input', { type: 'checkbox', class: 'act-pick-box', onchange: (ev) => { if (ev.target.checked) chosen.add(e.id); else chosen.delete(e.id); } });
     return h('label', { class: 'act-pick' }, box,
-      h('span', { class: `act-ico ${e.kind}` }, icon(ICONS[e.kind])),
+      h('span', { class: `act-ico ${e.kind}` }, actIcon(e.kind)),
       h('span', { class: 'act-txt' }, h('strong', {}, e.name), h('small', {}, tr(e.type))));
   });
   const r = await modal({

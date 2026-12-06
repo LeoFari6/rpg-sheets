@@ -6,6 +6,7 @@
 // Le durate in round si scrivono solo in round (1 minuto = 10 round si calcola al tavolo), al massimo 600.
 import { h, icon, modal } from './ui.js';
 import { libraryHead } from './library.js';
+import { conditionIcon, hasConditionIcon } from './conditions.js';
 import { t } from './i18n.js';
 import { activeEffects, durationOf, effectMods, MODDABLE, MAX_MOD } from './engine.js';
 
@@ -98,6 +99,17 @@ export async function editEffect(orig, system = null) {
   };
   drawDur();
 
+  // icona (solo se la scheda ne offre, es. i dadi in D&D): "secondo la durata" o una delle icone
+  const icons = (system?.effects?.icons || []).filter(hasConditionIcon);
+  let ico = icons.includes(orig?.icon) ? orig.icon : '';
+  const icoBtns = icons.length ? ['', ...icons].map((id) => h('button', {
+    type: 'button', class: 'eff-ico', dataset: { i: id },
+    title: id ? t('Icona: {nome}', { nome: id }) : t('Icona secondo la durata'), 'aria-label': id ? t('Icona: {nome}', { nome: id }) : t('Icona secondo la durata'),
+    onclick: () => { ico = id; drawIco(); },
+  }, id ? conditionIcon(id) : h('span', { class: 'eff-ico-auto' }, t('Auto')))) : [];
+  const drawIco = () => icoBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.i === ico)));
+  drawIco();
+
   // modifiche alle statistiche: [statistica] [− valore +] [✕]
   const groups = moddableGroups(system);
   const mods = effectMods(orig).map((m) => ({ ...m }));
@@ -135,6 +147,7 @@ export async function editEffect(orig, system = null) {
     const out = { id: orig?.id || `ef_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, name: n, durata: dur };
     if (dur === 'round') out.rounds = r;
     if (testo.value.trim()) out.testo = testo.value.trim();
+    if (ico) out.icon = ico;
     const ok = effectMods({ mods });
     if (ok.length) out.mods = ok;
     return out;
@@ -147,10 +160,9 @@ export async function editEffect(orig, system = null) {
       h('label', { class: 'eff-field' }, h('span', { class: 'lbl' }, t('Nome')), name),
       h('div', { class: 'eff-field' }, h('span', { class: 'lbl' }, t('Quanto dura')), h('div', { class: 'eff-durs' }, durBtns)),
       roundsBox,
+      icoBtns.length ? h('div', { class: 'eff-field' }, h('span', { class: 'lbl' }, t('Icona')), h('div', { class: 'eff-icos' }, icoBtns)) : null,
       h('label', { class: 'eff-field' }, h('span', { class: 'lbl' }, t('Cosa fa')), testo),
-      groups.length ? h('div', { class: 'eff-field' }, h('span', { class: 'lbl' }, t('Cambia le statistiche')),
-        h('p', { class: 'eff-hint' }, icon('spark'), h('span', {}, t('Solo numeri fissi (es. +2 alla Classe armatura): la scheda li somma e segna da quale effetto vengono. I dadi (es. +1d4) scrivili in "Cosa fa".'))),
-        modsBox) : null),
+      groups.length ? h('div', { class: 'eff-field' }, h('span', { class: 'lbl' }, t('Cambia le statistiche')), modsBox) : null),
     h('div', { class: 'lib-foot' },
       orig ? h('button', { type: 'button', class: 'btn small ghost danger', onclick: (e) => finish(e, 'remove') }, icon('trash'), h('span', {}, t('Togli'))) : null,
       h('span', { class: 'lib-sp' }),
@@ -161,9 +173,13 @@ export async function editEffect(orig, system = null) {
   return result;
 }
 
+/** Icona di un effetto: quella scelta (es. un dado), altrimenti secondo la durata. */
+export const effectIcon = (e) => (e.icon && hasConditionIcon(e.icon) ? conditionIcon(e.icon)
+  : durationOf(e) === 'round' ? conditionIcon('clessidra') : durationOf(e) === 'sempre' ? conditionIcon('infinito') : icon('spark'));
+
 /** Etichetta di un effetto nella barra di stato (il testo e le modifiche nel suggerimento). */
 export const effectChip = (e, onClick, system = null) => {
   const tip = [e.testo, modsSummary(e, system)].filter(Boolean).join('\n');
   return h('button', { type: 'button', class: `st-chip st-eff${durationOf(e) === 'round' ? '' : ' st-eff-long'}`, title: tip || t('Tocca per modificare'), onclick: onClick },
-    icon(durationOf(e) === 'round' ? 'hourglass' : 'spark'), h('span', {}, e.name), h('b', {}, fmtDuration(e)));
+    effectIcon(e), h('span', {}, e.name), h('b', {}, fmtDuration(e)));
 };

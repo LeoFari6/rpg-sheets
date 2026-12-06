@@ -8,24 +8,29 @@ import { applyTheme } from './theme.js';
 import { keepAwake, awakeSupported, isPhone } from './device.js';
 import { BACKGROUNDS } from './backgrounds.js';
 import { storageSection } from './storage.js';
+import { conditionIcon, hasConditionIcon } from './conditions.js';
+import { hasCredits, openCredits } from './credits.js';
 
 /** Riga con icona, titolo, spiegazione e interruttore. */
 export const switchRow = ({ ico, title, text, on, disabled, onChange }) => h('label', { class: `set-row${disabled ? ' off' : ''}` },
-  h('span', { class: 'set-ico' }, icon(ico)),
+  h('span', { class: 'set-ico' }, typeof ico === 'string' ? icon(ico) : ico), // nome dell'icona o elemento già pronto
   h('span', { class: 'set-txt' }, h('strong', {}, title), text ? h('small', {}, text) : null),
   h('input', { type: 'checkbox', class: 'switch', checked: on, disabled, onchange: async (e) => { const el = e.target; if ((await onChange(el.checked)) === false) el.checked = !el.checked; } })); // false = annullato
 
+// icona di un'opzione della scheda: un disegno di icons/condizioni se c'è, altrimenti un'icona dell'app
+const fieldIcon = (name) => (hasConditionIcon(name) ? conditionIcon(name) : name);
+
 // riga con una scelta tra pochi valori (pulsanti affiancati)
-const segRow = ({ ico, title, text, choices, current, onPick }) => {
+const segRow = ({ ico, title, text, choices, current, onPick, app = false }) => {
   const btns = choices.map(([k, label]) => h('button', { type: 'button', 'aria-pressed': String(k === current), onclick: () => {
     btns.forEach((b) => b.setAttribute('aria-pressed', String(b === btn(k))));
     onPick(k);
   } }, label));
   const btn = (k) => btns[choices.findIndex(([x]) => x === k)];
   return h('div', { class: 'set-row' },
-    h('span', { class: 'set-ico' }, icon(ico)),
+    h('span', { class: 'set-ico' }, typeof ico === 'string' ? icon(ico) : ico),
     h('span', { class: 'set-txt' }, h('strong', {}, title), text ? h('small', {}, text) : null),
-    h('div', { class: 'set-seg', role: 'group', 'aria-label': title }, btns));
+    h('div', { class: `set-seg${app ? ' app' : ''}`, role: 'group', 'aria-label': title }, btns));
 };
 
 // ---- impostazioni generali (valgono per tutta l'app su questo dispositivo) ------
@@ -39,11 +44,11 @@ export function generalRows(draft) {
   return [
     segRow({
       ico: 'globe', title: t('Lingua'), text: t('Per tutta l\'app, su questo dispositivo.'),
-      choices: Object.entries(LANGS), current: draft.lang, onPick: (k) => { draft.lang = k; },
+      choices: Object.entries(LANGS), current: draft.lang, onPick: (k) => { draft.lang = k; }, app: true,
     }),
     segRow({
       ico: 'moon', title: t('Tema'),
-      choices: [['auto', t('Automatico')], ['light', t('Chiaro')], ['dark', t('Scuro')]], current: draft.theme,
+      choices: [['auto', t('Automatico')], ['light', t('Chiaro')], ['dark', t('Scuro')]], current: draft.theme, app: true,
       // il tema si vede subito (alla chiusura le impostazioni si salvano comunque)
       onPick: (k) => { draft.theme = k; store.setSetting('theme', k); applyTheme(); },
     }),
@@ -117,7 +122,7 @@ function backgroundRow(current, onPick) {
  */
 export function characterRows(sys, { get, setOpt, setValue, background = false, onBackground }) {
   // compagni: titolo e testo vengono dalla scheda (es. "Compagni e droni" in Cyberpunk RED)
-  const compField = allFields(sys).find((f) => f.type === 'companions' && f.variant !== 'forms');
+  const compField = allFields(sys).find((f) => f.type === 'companions' && f.variant !== 'forms' && !f.always);
   const compSec = compField && (sys.sections || []).find((s) => (s.fields || []).includes(compField));
   // opzioni che si possono attivare solo se ne è accesa un'altra (menuNeeds, es. slot separati → multiclasse)
   const toggles = toggleFieldsOf(sys);
@@ -142,14 +147,14 @@ export function characterRows(sys, { get, setOpt, setValue, background = false, 
     if (f.type === 'select') {
       const cur = String(get().values[f.key] ?? f.default ?? '');
       toggleRows.set(f.key, segRow({
-        ico: f.settingIcon || 'list', title: t(f.settingLabel || f.label), text: f.settingText ? t(f.settingText) : null,
+        ico: fieldIcon(f.settingIcon || 'list'), title: t(f.settingLabel || f.label), text: f.settingText ? t(f.settingText) : null,
         choices: (f.options || []).map((o) => [String(o), t(String(o))]), current: cur,
         onPick: (v) => setValue(f.key, v === String(f.default ?? '') ? undefined : v),
       }));
       continue;
     }
     toggleRows.set(f.key, switchRow({
-      ico: f.settingIcon || 'plus', title: t(f.settingLabel || f.label), text: f.settingText ? t(f.settingText) : null,
+      ico: fieldIcon(f.settingIcon || 'plus'), title: t(f.settingLabel || f.label), text: f.settingText ? t(f.settingText) : null,
       on: isOn(f),
       onChange: (on) => { setValue(f.key, on === !!f.default ? undefined : on); refreshNeeds(); }, // si salva solo se diversa dal predefinito
     }));
@@ -159,7 +164,7 @@ export function characterRows(sys, { get, setOpt, setValue, background = false, 
     ...toggleRows.values(),
     // caselle che possono diventare un contatore (es. ispirazione)
     ...allFields(sys).filter((f) => f.counterOption).map((f) => switchRow({
-      ico: 'list', title: t(f.counterLabel || f.label),
+      ico: fieldIcon(f.settingIcon || 'list'), title: t(f.counterLabel || f.label),
       text: t('Più di una alla volta, con un massimo se vuoi.'),
       on: !!get().options[f.counterOption],
       onChange: (on) => {
@@ -171,12 +176,12 @@ export function characterRows(sys, { get, setOpt, setValue, background = false, 
       },
     })),
     sys.status && !sys.status.noKO ? switchRow({
-      ico: 'alert', title: t('Privo di sensi a 0 PF'),
+      ico: conditionIcon('privo_di_sensi'), title: t('Privo di sensi a 0 PF'),
       text: t('Si attiva da sola a 0 PF, si toglie quando ti curi.'),
       on: !get().options.noAutoKO, onChange: (on) => setOpt('noAutoKO', !on),
     }) : null,
     sys.status ? switchRow({
-      ico: 'spark', title: t('Effetti'),
+      ico: conditionIcon('effetto'), title: t('Effetti'),
       text: t(sys.effects?.settingText || 'Cosa fanno, quanto durano, come cambiano le statistiche.'),
       on: !!get().options.effects, onChange: async (on) => {
         // spegnendoli, gli effetti attivi si tolgono (altrimenti cambierebbero le statistiche di nascosto)
@@ -186,23 +191,23 @@ export function characterRows(sys, { get, setOpt, setValue, background = false, 
         setOpt('effects', on);
       },
     }) : null,
-    allFields(sys).some((f) => f.type === 'resources') ? switchRow({
+    allFields(sys).some((f) => f.type === 'resources' && !f.actionsOnly) ? switchRow({ // (solo azioni: c'è già la riga sotto)
       ico: 'list', title: t('Riquadro Risorse e azioni'),
       text: t('Slot, usi e contatori in fondo alla tab Principale.'),
       on: !get().options.noResources, onChange: (on) => setOpt('noResources', !on),
     }) : null,
     allFields(sys).some((f) => f.type === 'resources') ? switchRow({
-      ico: 'target', title: t('Azioni disponibili'),
-      text: t('Nel riquadro: cosa puoi usare, diviso per azione.'),
+      ico: conditionIcon('azione'), title: t('Azioni disponibili'),
+      text: t(allFields(sys).find((f) => f.type === 'resources')?.settingText || 'Nel riquadro: cosa puoi usare, diviso per azione.'),
       on: !get().options.noActions, onChange: (on) => setOpt('noActions', !on),
     }) : null,
     compField ? switchRow({
-      ico: 'paw', title: t(compSec?.title || 'Compagni ed evocazioni'),
+      ico: fieldIcon(compSec?.settingIcon || 'paw'), title: t(compSec?.title || 'Compagni ed evocazioni'),
       text: t(compField.settingText || 'Una mini-scheda per ognuno, in una tab.'),
       on: !!get().options.companions, onChange: (on) => setOpt('companions', on),
     }) : null,
     allFields(sys).some((f) => f.type === 'companions' && f.variant === 'forms') ? switchRow({
-      ico: 'paw', title: t('Forme selvatiche'),
+      ico: conditionIcon('forma'), title: t('Forme selvatiche'),
       text: t('Le creature in cui ti trasformi, in una tab.'),
       on: !!get().options.wildShapes, onChange: (on) => setOpt('wildShapes', on),
     }) : null,
@@ -255,6 +260,10 @@ export async function openGeneralSettings({ files = [], lists = [] } = {}) {
     files.length ? h('div', { class: 'set-acts' }, files.map((a) => actionButton(later, a.ico, a.label, a.fn, a.now))) : '',
     // spazio usato in questo browser e cosa si può liberare
     h('h3', { class: 'set-h' }, t('Archiviazione')), storageSection(),
+    // autori del materiale preso da altri (la licenza chiede di citarli)
+    hasCredits() ? h('h3', { class: 'set-h' }, t('Crediti')) : '',
+    hasCredits() ? h('div', { class: 'set-acts' }, h('button', { type: 'button', class: 'set-act', onclick: () => openCredits() },
+      icon('book'), h('span', {}, t('Icone delle condizioni')), h('small', {}, t('Autori delle icone e licenze')))) : '',
     h('p', { class: 'muted small set-note' }, t('Le opzioni di ogni personaggio (seconda classe, effetti a tempo…) sono nelle impostazioni della sua scheda.')));
   await modal({ title: t('Impostazioni'), body, outside: true, cls: 'settings', actions: SETTINGS_ACTIONS() });
   if (saveGeneral(draft)) return; // lingua cambiata: la pagina si ricarica

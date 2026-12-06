@@ -4,7 +4,7 @@
 // Si apre dalla home o da una scheda (allora "indietro" torna alla scheda).
 import { h, icon, modal, toast, pickFile } from '../ui.js';
 import { t } from '../i18n.js';
-import { getPdf, getPdfFile, updatePdf, openDocument, closeDocument, listPdfs, addPdf, fmtSize } from '../pdfs.js';
+import { getPdf, getPdfFile, updatePdf, openDocument, closeDocument, listPdfs, addPdf, fmtSize, ensureThumb } from '../pdfs.js';
 
 const ZOOM_MIN = 0.25; // sotto il 100% la pagina intera sta nello schermo anche se è lunga
 const ZOOM_MAX = 4;
@@ -27,9 +27,23 @@ const fold = (s) => Array.from(s, (ch) => (ch.normalize('NFD').replace(/\p{M}/gu
 /** Indirizzo del lettore; "back" è la pagina a cui tornare (es. "c/<id>" per una scheda). */
 export const pdfHref = (id, back) => `#/pdf/${encodeURIComponent(id)}${back ? `/${back}` : ''}`;
 
-/** Riga di un PDF negli elenchi: icona, nome, pagine, peso, pagina a cui si è arrivati. */
+/** Riga di un PDF negli elenchi: anteprima della prima pagina (o icona), nome, pagine, peso, pagina a cui si è arrivati. */
+const thumbImg = (src) => h('img', { class: 'pdf-thumb', src, alt: '', loading: 'lazy', decoding: 'async' });
+function pdfThumb(p) {
+  const box = h('span', { class: 'pdf-ico', 'aria-hidden': 'true' }, p.thumb ? thumbImg(p.thumb) : icon('file'));
+  if (p.thumb) box.classList.add('has-thumb');
+  else if (p.thumb === undefined) {
+    ensureThumb(p.id).then((src) => {
+      if (!src) return;
+      p.thumb = src;
+      box.classList.add('has-thumb');
+      box.replaceChildren(thumbImg(src));
+    }).catch(() => {});
+  }
+  return box;
+}
 export const pdfRowContent = (p) => [
-  h('span', { class: 'pdf-ico', 'aria-hidden': 'true' }, icon('file')),
+  pdfThumb(p),
   h('span', { class: 'pdf-txt' },
     h('strong', {}, p.name),
     h('small', {}, [

@@ -1,0 +1,83 @@
+// Crediti: autori del materiale preso da altri e usato nell'app (per ora le icone delle
+// condizioni). La licenza CC BY chiede di citare autore, origine e licenza, e di dire
+// se il lavoro è stato modificato: l'elenco si apre dalle impostazioni della home.
+import { h, icon, modal } from './ui.js';
+import { t } from './i18n.js';
+import { CONDITIONS, conditionIcon } from './conditions.js';
+
+const LICENSES = {
+  'CC BY 3.0': 'https://creativecommons.org/licenses/by/3.0/deed.it',
+  'CC0': 'https://creativecommons.org/publicdomain/zero/1.0/deed.it',
+};
+
+/**
+ * Icone delle condizioni: { id, author, source, license }.
+ * `id` = nome del file in icons/condizioni, `source` = pagina da cui viene l'icona.
+ */
+export const ICON_CREDITS = [
+  { id: 'accecato', author: 'Skoll', source: 'https://game-icons.net/1x1/skoll/sight-disabled.html', license: 'CC BY 3.0' },
+  { id: 'afferrato', author: 'Lorc', source: 'https://game-icons.net/1x1/lorc/grab.html', license: 'CC BY 3.0' },
+  { id: 'spaventato', author: 'Lorc', source: 'https://game-icons.net/1x1/lorc/screaming.html', license: 'CC BY 3.0' },
+  { id: 'assordato', author: 'Skoll', source: 'https://game-icons.net/1x1/skoll/hearing-disabled.html', license: 'CC BY 3.0' },
+  { id: 'invisibile', author: 'Delapouite', source: 'https://game-icons.net/1x1/delapouite/invisible.html', license: 'CC BY 3.0' },
+  { id: 'affascinato', author: 'Lorc', source: 'https://game-icons.net/1x1/lorc/charm.html', license: 'CC BY 3.0' },
+  { id: 'avvelenato', author: 'Lorc', source: 'https://game-icons.net/1x1/lorc/poison-bottle.html', license: 'CC BY 3.0' },
+  { id: 'trattenuto', author: 'Delapouite', source: 'https://game-icons.net/1x1/delapouite/handcuffed.html', license: 'CC BY 3.0' },
+  { id: 'indebolimento', author: 'Lorc', source: 'https://game-icons.net/1x1/lorc/backstab.html', license: 'CC BY 3.0' },
+  { id: 'incapacitato', author: 'Skoll', source: 'https://game-icons.net/1x1/skoll/knockout.html', license: 'CC BY 3.0' },
+  { id: 'stordito', author: 'Delapouite', source: 'https://game-icons.net/1x1/delapouite/knocked-out-stars.html', license: 'CC BY 3.0' },
+  { id: 'privo_di_sensi', author: 'Lorc', source: 'https://game-icons.net/1x1/lorc/coma.html', license: 'CC BY 3.0' },
+  { id: 'pietrificato', author: 'Lorc', source: 'https://game-icons.net/1x1/lorc/static-guard.html', license: 'CC BY 3.0' },
+  { id: 'paralizzato', author: 'Delapouite', source: 'https://game-icons.net/1x1/delapouite/plain-padlock.html', license: 'CC BY 3.0' },
+  { id: 'effetto', author: 'Lorc', source: 'https://game-icons.net/1x1/lorc/deadly-strike.html', license: 'CC BY 3.0' },
+  { id: 'clessidra', author: 'Lorc', source: 'https://game-icons.net/1x1/lorc/empty-hourglass.html', license: 'CC BY 3.0' },
+  { id: 'infinito', author: 'Various artists', source: 'https://game-icons.net/1x1/various-artists/infinity.html', license: 'CC0' },
+  { id: 'pergamena', author: 'Lorc', source: 'https://game-icons.net/1x1/lorc/scroll-unfurled.html', license: 'CC BY 3.0' },
+  { id: 'ispirazione', author: 'Delapouite', source: 'https://game-icons.net/1x1/delapouite/inspiration.html', license: 'CC BY 3.0' },
+  { id: 'concentrazione', author: 'Lorc', source: 'https://game-icons.net/1x1/lorc/concentric-crescents.html', license: 'CC BY 3.0' },
+  { id: 'prono', author: 'Lorc', source: 'https://game-icons.net/1x1/lorc/oppression.html', license: 'CC BY 3.0' },
+  { id: 'azione', author: 'Lorc', source: 'https://game-icons.net/1x1/lorc/slap.html', license: 'CC BY 3.0' },
+  { id: 'privilegio', author: 'Lorc', source: 'https://game-icons.net/1x1/lorc/beams-aura.html', license: 'CC BY 3.0' },
+  { id: 'forma', author: 'Lorc', source: 'https://game-icons.net/1x1/lorc/paw-front.html', license: 'CC BY 3.0' },
+  { id: 'compagno', author: 'Delapouite', source: 'https://game-icons.net/1x1/delapouite/sitting-dog.html', license: 'CC BY 3.0' },
+  { id: 'drago', author: 'Delapouite', source: 'https://game-icons.net/1x1/delapouite/spiked-dragon-head.html', license: 'CC BY 3.0' },
+  { id: 'teschio', author: 'Lorc', source: 'https://game-icons.net/1x1/lorc/skull-crack.html', license: 'CC BY 3.0' },
+  { id: 'drone', author: 'Delapouite', source: 'https://game-icons.net/1x1/delapouite/delivery-drone.html', license: 'CC BY 3.0' },
+  { id: 'zaino', author: 'Lorc', source: 'https://game-icons.net/1x1/lorc/knapsack.html', license: 'CC BY 3.0' },
+  { id: 'libro', author: 'Willdabeast', source: 'https://game-icons.net/1x1/willdabeast/white-book.html', license: 'CC BY 3.0' },
+  { id: 'note', author: 'Delapouite', source: 'https://game-icons.net/1x1/delapouite/notebook.html', license: 'CC BY 3.0' },
+  { id: 'cyberocchio', author: 'Delapouite', source: 'https://game-icons.net/1x1/delapouite/cyber-eye.html', license: 'CC BY 3.0' },
+  { id: 'processore', author: 'Lorc', source: 'https://game-icons.net/1x1/lorc/processor.html', license: 'CC BY 3.0' },
+  { id: 'cybercuore', author: 'Lorc', source: 'https://game-icons.net/1x1/lorc/techno-heart.html', license: 'CC BY 3.0' },
+  { id: 'd4', author: 'Skoll', source: 'https://game-icons.net/1x1/skoll/d4.html', license: 'CC BY 3.0' },
+  { id: 'd6', author: 'Delapouite', source: 'https://game-icons.net/1x1/delapouite/dice-six-faces-five.html', license: 'CC BY 3.0' },
+  { id: 'd8', author: 'Delapouite', source: 'https://game-icons.net/1x1/delapouite/dice-eight-faces-eight.html', license: 'CC BY 3.0' },
+  { id: 'd10', author: 'Skoll', source: 'https://game-icons.net/1x1/skoll/d10.html', license: 'CC BY 3.0' },
+  { id: 'd12', author: 'Skoll', source: 'https://game-icons.net/1x1/skoll/d12.html', license: 'CC BY 3.0' },
+  { id: 'd20', author: 'Delapouite', source: 'https://game-icons.net/1x1/delapouite/dice-twenty-faces-twenty.html', license: 'CC BY 3.0' },
+];
+
+// nome della condizione per l'elenco (le icone che non sono di una condizione: effetti e impostazioni)
+const EXTRA = { concentrazione: 'Concentrazione', indebolimento: 'Indebolimento', effetto: 'Effetto', clessidra: 'Effetto a tempo', infinito: 'Effetto senza limite', pergamena: 'Incantesimi e slot separati nel multiclasse', ispirazione: 'Ispirazione', azione: 'Azioni disponibili', privilegio: 'Privilegi', forma: 'Forme selvatiche', compagno: 'Compagni ed evocazioni', drago: 'Schede di D&D', teschio: 'Cyberpunk RED', drone: 'Compagni e droni', zaino: 'Equipaggiamento', libro: 'Storia (D&D)', note: 'Note', cyberocchio: 'Equipaggiamento e cyberware', processore: 'Abilità', cybercuore: 'Storia (Cyberpunk RED)', d4: 'Icona degli effetti: d4', d6: 'Icona degli effetti: d6', d8: 'Icona degli effetti: d8', d10: 'Icona degli effetti: d10', d12: 'Icona degli effetti: d12', d20: 'Icona degli effetti: d20' };
+const nameOf = (id) => t(CONDITIONS.find(([x]) => x === id)?.[1] || EXTRA[id] || id);
+
+const ext = (href, text) => h('a', { href, target: '_blank', rel: 'noopener noreferrer', class: 'rt-web' }, text);
+
+/** Ci sono crediti da mostrare? */
+export const hasCredits = () => ICON_CREDITS.length > 0;
+
+/** Finestra con l'elenco dei crediti. */
+export function openCredits() {
+  const rows = ICON_CREDITS.map((c) => h('li', { class: 'credit-row' },
+    conditionIcon(c.id) || icon('target'),
+    h('span', { class: 'credit-txt' },
+      h('strong', {}, nameOf(c.id)),
+      h('small', {},
+        t('di'), ' ', c.source ? ext(c.source, c.author) : c.author, ' · ',
+        LICENSES[c.license] ? ext(LICENSES[c.license], c.license) : c.license))));
+  const body = h('div', {},
+    h('h3', { class: 'set-h' }, t('Icone delle condizioni')),
+    h('ul', { class: 'credit-list' }, rows),
+    h('p', { class: 'muted small set-note' }, t('Icone modificate: convertite in sagome e ricolorate con i colori della scheda.')));
+  return modal({ title: t('Crediti'), body, outside: true, cls: 'settings', actions: [{ label: t('Chiudi'), value: true, cls: 'primary' }] });
+}

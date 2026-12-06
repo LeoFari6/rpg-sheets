@@ -12,6 +12,7 @@ import { editFeature, shieldIcon, usesControl } from './sheet-render.js';
 import { compressImage, putImage, getImage, newImageId } from './images.js';
 import { cropImage } from './cropper.js';
 import { t as tr } from './i18n.js';
+import { conditionIcon } from './conditions.js';
 
 const MAX_VAL = 9999;
 const MAX_COPIES = 30;
@@ -177,10 +178,10 @@ async function recropPhoto(foto, orig) {
     return cut ? await shrink(cut) : null;
   } catch (e) { toast(e.message, 'error'); return null; } finally { if (url) URL.revokeObjectURL(url); }
 }
-// tondo con la foto, o con l'iniziale del nome
-const avatar = (c, cls = 'comp-avatar') => (c.foto
+// tondo con la foto, o con l'iniziale del nome (senza nome: il disegno della sezione, `ico`)
+const avatar = (c, cls = 'comp-avatar', ico = 'compagno') => (c.foto
   ? h('img', { class: cls, src: c.foto, alt: '' })
-  : h('span', { class: `${cls} comp-avatar-ph`, 'aria-hidden': 'true' }, (c.nome || '').trim().charAt(0).toUpperCase() || icon('paw')));
+  : h('span', { class: `${cls} comp-avatar-ph`, 'aria-hidden': 'true' }, (c.nome || '').trim().charAt(0).toUpperCase() || conditionIcon(ico) || icon(ico === 'compagno' ? 'paw' : ico))); // (un'icona della libreria, se non c'è il disegno)
 
 // una voce del compagno: stessa finestra dei privilegi (titolo e testo, con tabelle e immagini)
 async function editEntry(v, isNew) {
@@ -208,7 +209,7 @@ async function editCompanion(c, stats, isNew, txt = TEXTS.companions) {
   let orig = c.foto__orig || '';
   const photoBox = h('div', { class: 'comp-photo-edit' });
   const drawPhoto = () => photoBox.replaceChildren(
-    avatar({ foto, nome: nome.value }, 'comp-avatar comp-avatar-lg'),
+    avatar({ foto, nome: nome.value }, 'comp-avatar comp-avatar-lg', txt.ico),
     h('div', { class: 'comp-photo-btns' },
       h('button', { type: 'button', class: 'btn small', onclick: async () => { const r = await choosePhoto(); if (r) { foto = r.foto; orig = r.orig || ''; drawPhoto(); } } },
         icon('image'), h('span', {}, foto ? tr('Cambia foto') : tr('Scegli foto'))),
@@ -219,7 +220,7 @@ async function editCompanion(c, stats, isNew, txt = TEXTS.companions) {
   const statInputs = stats.map((s) => [s, h('input', { class: 'input', type: 'text', value: c[s.key] || '', placeholder: s.placeholder ? tr(s.placeholder) : '' })]);
   const pfMax = h('input', { class: 'input num', type: 'number', inputmode: 'numeric', min: 0, value: c.pf_max ?? '', placeholder: '—' });
   // quante creature uguali (solo compagni: una forma è sempre una)
-  const many = txt === TEXTS.companions;
+  const many = !txt.forms && !txt.single; // (txt è unito ai testi della scheda: si guarda il segno, non l'oggetto)
   const quanti = many ? h('input', { class: 'input num', type: 'number', inputmode: 'numeric', min: 1, max: MAX_COPIES, value: c.gruppo?.length || 1 }) : null;
   drawPhoto();
   nome.addEventListener('input', () => { if (!foto) drawPhoto(); }); // l'iniziale segue il nome
@@ -229,9 +230,9 @@ async function editCompanion(c, stats, isNew, txt = TEXTS.companions) {
     body: h('div', { class: 'stack gap' },
       photoBox,
       h('div', { class: 'feat-form-row' }, field(tr('Nome'), nome), field(tr('Tipo'), tipo)),
-      h('div', { class: 'feat-form-row' }, ...statInputs.map(([s, el]) => field(tr(s.label), el)), field(tr('Punti ferita massimi'), pfMax)),
+      h('div', { class: 'feat-form-row' }, ...statInputs.map(([s, el]) => field(tr(s.label), el)), field(tr(txt.hpMax || 'Punti ferita massimi'), pfMax)),
       many ? h('div', { class: 'feat-form-row' }, field(tr('Quante creature'), quanti, tr('Più creature uguali, ognuna con i suoi punti ferita (es. tre lupi evocati).'))) : null,
-      h('small', { class: 'hint' }, tr('Sensi, linguaggi, azioni e il resto si aggiungono come voci, sotto la mini-scheda.'))),
+      h('small', { class: 'hint' }, tr(txt.hint || 'Sensi, linguaggi, azioni e il resto si aggiungono come voci, sotto la mini-scheda.'))),
     actions: [
       isNew ? null : { label: tr('Elimina'), value: 'delete', cls: 'danger' },
       { label: tr('Annulla'), value: null },
@@ -256,9 +257,12 @@ async function editCompanion(c, stats, isNew, txt = TEXTS.companions) {
 export function renderCompanions(f, ctx, wrap) {
   const stats = f.stats || [];
   const forms = f.variant === 'forms';
-  const txt = forms ? TEXTS.forms : TEXTS.companions;
+  // `phIcon` del campo: il disegno nel tondo della foto quando manca (es. il drone in Cyberpunk RED)
+  // `texts` del campo: testi propri della scheda (es. esempi di Cyberpunk RED al posto di quelli di D&D)
+  const txt = { ...(forms ? TEXTS.forms : TEXTS.companions), ...(f.texts || {}), ico: f.phIcon || (forms ? 'forma' : 'compagno'), forms, single: !!f.single };
   // sezione facoltativa: si attiva dalle impostazioni del personaggio
-  if (!ctx.options?.[forms ? 'wildShapes' : 'companions']) { ctx.updaters.push(() => { wrap.closest('.sec')?.remove(); }); return; }
+  // always: mini-schede sempre presenti, senza interruttore (es. i veicoli del Nomad)
+  if (!f.always && !ctx.options?.[forms ? 'wildShapes' : 'companions']) { ctx.updaters.push(() => { wrap.closest('.sec')?.remove(); }); return; }
   const list = () => (Array.isArray(ctx.values[f.key]) ? ctx.values[f.key] : []).map((c) => normalizeCompanion(c, stats));
   const box = h('div', { class: 'comps' });
   const commit = (next) => ctx.set(f.key, next.length ? next : undefined);
@@ -283,7 +287,7 @@ export function renderCompanions(f, ctx, wrap) {
       change(i, (y) => setPf(y, k, n));
       return true;
     };
-    const [minus, plus] = stepBtns('comp-step', step, tr('Punti ferita'));
+    const [minus, plus] = stepBtns('comp-step', step, tr(txt.hpLong || 'Punti ferita'));
     const pfInput = h('input', {
       // largo quanto le cifre del massimo: la pillola resta uguale con 1, 2 o 3 cifre (righe del gruppo allineate)
       style: { width: `calc(${Math.max(1, String(cur).length, String(c.pf_max ?? '').length)} * .7em + .3rem)` },
@@ -322,7 +326,7 @@ export function renderCompanions(f, ctx, wrap) {
     const down = group ? c.pf_max != null && up === 0 : c.pf_max && cur === 0;
     const open = c.aperto || ctx.print;
     // "+" sotto i PF dell'ultima creatura: ne aggiunge un'altra uguale
-    const moreBtn = !forms && !ctx.print && (group?.length || 1) < MAX_COPIES ? h('button', {
+    const moreBtn = !forms && !f.single && !ctx.print && (group?.length || 1) < MAX_COPIES ? h('button', { // (single: es. i veicoli, uno per mini-scheda)
       type: 'button', class: 'btn ghost sq small comp-more', title: tr('Un\'altra creatura uguale, con i suoi punti ferita'),
       'aria-label': tr('Un\'altra creatura uguale, con i suoi punti ferita'), onclick: () => addCopy(i),
     }, icon('plus')) : null;
@@ -365,11 +369,11 @@ export function renderCompanions(f, ctx, wrap) {
     const shapeBtn = forms && !ctx.print ? h('button', {
       type: 'button', class: `btn small comp-shape${c.attiva ? ' on' : ''}`, 'aria-pressed': String(!!c.attiva),
       onclick: () => change(i, (y, l) => { const on = !y.attiva; l.forEach((x) => delete x.attiva); if (on) y.attiva = true; }),
-    }, icon('paw'), h('span', {}, c.attiva ? tr('Torna normale') : tr('Assumi la forma'))) : null;
+    }, conditionIcon('forma'), h('span', {}, c.attiva ? tr('Torna normale') : tr('Assumi la forma'))) : null;
     // in alto: foto grande a sinistra; a destra nome e tipo, i valori in pillole e i punti ferita
     return h('article', { class: `comp${open ? ' open' : ''}${down ? ' down' : ''}${c.attiva ? ' active' : ''}` },
       h('div', { class: 'comp-top' },
-        avatar(c, 'comp-avatar comp-photo'),
+        avatar(c, 'comp-avatar comp-photo', txt.ico),
         h('div', { class: 'comp-main' },
           h('div', { class: 'comp-head' },
             h('button', {
@@ -389,7 +393,7 @@ export function renderCompanions(f, ctx, wrap) {
           // PF: pillola con − numero + e, sotto, una striscia sottile col colore della salute
           open && !group ? h('div', { class: 'comp-group' },
             h('div', { class: 'comp-pf comp-copy' },
-              h('span', { class: 'comp-chip-lbl' }, tr('PF')),
+              h('span', { class: 'comp-chip-lbl' }, tr(txt.hp || 'PF')),
               hpPill(c, i, null, c.nome)),
             moreBtn ? h('div', { class: 'comp-group-btns' }, moreBtn) : null) : null,
           // gruppo: una riga per creatura, numerata, con i suoi PF

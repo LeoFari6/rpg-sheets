@@ -365,6 +365,17 @@ export function renderCharacter(root, id) {
     const note = f?.sub ? tValues(interpolate(t(f.sub), e.resolver())) : '';
     return { label: tValues(raw), level: HEALTH_LEVEL[raw], note };
   };
+  // promemoria della scheda (es. armatura sfondata, umanità bassa): quelli con la condizione vera
+  const alertsNow = () => {
+    const e = new Engine(sys, store.character(c.id)?.values || {});
+    return sys.status.alerts.filter((a) => e.visible(a.when))
+      .map((a) => ({ label: t(a.label), note: a.note ? tValues(interpolate(t(a.note), e.resolver())) : '', level: a.level, sec: a.sec }));
+  };
+  // un tocco sul promemoria porta alla sua sezione (cambia tab, apre e illumina)
+  const showSection = (root, id) => {
+    const el = root?.querySelector(`.sec[data-sec="${id}"]`);
+    if (el) reveal(root, { el });
+  };
   const injuriesNow = () => {
     const inj = sys.status.injuries;
     const rows = store.character(c.id)?.values?.[inj.key];
@@ -386,6 +397,8 @@ export function renderCharacter(root, id) {
     useExh: !sys.status.noExhaustion,
     health: sys.status.health ? healthNow : null,
     injuries: sys.status.injuries ? injuriesNow : null,
+    alerts: sys.status.alerts ? alertsNow : null,
+    onAlert: (id) => showSection(getRoot(), id),
     sysId: sys.id, // condizioni dell'elenco di questa scheda
     system: sys, // statistiche che gli effetti possono cambiare
     formKey: formField && store.character(c.id)?.options?.wildShapes ? formField.key : null,

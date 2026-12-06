@@ -5,7 +5,7 @@ import { t } from './i18n.js';
 
 const DB = 'gdr-schede-pdf';
 const FILES = 'file'; // id → Blob
-const META = 'info'; // id → { id, name, size, pages, page, added, opened }
+const META = 'info'; // id → { id, name, size, pages, page, added, opened, thumb }
 let dbPromise;
 function db() {
   dbPromise ||= new Promise((resolve, reject) => {
@@ -50,6 +50,40 @@ export async function openDocument(blob) {
 /** Chiude un documento aperto e libera la memoria (anche il worker di PDF.js). */
 export const closeDocument = (doc) => doc?.loadingTask?.destroy().catch(() => {});
 
+// ---- anteprima: la prima pagina, piccola, salvata come immagine nelle informazioni ----
+const THUMB_W = 160; // px: nitida anche su schermi ad alta densità, pochi KB
+async function makeThumb(doc) {
+  const page = await doc.getPage(1);
+  const base = page.getViewport({ scale: 1 });
+  const vp = page.getViewport({ scale: THUMB_W / base.width });
+  const cv = document.createElement('canvas');
+  cv.width = Math.ceil(vp.width);
+  cv.height = Math.min(Math.ceil(vp.height), THUMB_W * 2); // pagine lunghissime: basta la parte alta
+  const ctx = cv.getContext('2d');
+  ctx.fillStyle = '#fff';
+  ctx.fillRect(0, 0, cv.width, cv.height);
+  await page.render({ canvasContext: ctx, viewport: vp }).promise;
+  page.cleanup();
+  return cv.toDataURL('image/jpeg', 0.75);
+}
+// PDF caricati prima delle anteprime: si crea la prima volta che servono, uno alla volta
+let queue = Promise.resolve();
+/** Anteprima di un PDF già salvato che non ne ha ancora una (false se non si riesce). */
+export function ensureThumb(id) {
+  const job = queue.then(async () => {
+    const cur = await getPdf(id);
+    if (!cur) return false;
+    if (cur.thumb !== undefined) return cur.thumb;
+    let doc, thumb = false;
+    try { doc = await openDocument(await getPdfFile(id)); thumb = await makeThumb(doc); } catch { /* resta l'icona */ }
+    closeDocument(doc);
+    await updatePdf(id, { thumb });
+    return thumb;
+  });
+  queue = job.catch(() => {});
+  return job;
+}
+
 // ---- archivio ---------------------------------------------------------------------
 const newId = () => `f${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 const cleanName = (n) => String(n || '').replace(/\.pdf$/i, '').replace(/[_]+/g, ' ').trim().slice(0, 80) || t('Senza nome');
@@ -66,9 +100,12 @@ export const getPdfFile = (id) => run(FILES, 'readonly', (tx) => tx.objectStore(
 export async function addPdf(file) {
   const head = new Uint8Array(await file.slice(0, 5).arrayBuffer());
   if (String.fromCharCode(...head) !== '%PDF-') throw new Error(t('Questo file non è un PDF.'));
-  let pages = 0;
-  try { const doc = await openDocument(file); pages = doc.numPages; closeDocument(doc); } catch { throw new Error(t('Il PDF non si apre: forse è danneggiato o protetto da password.')); }
-  const info = { id: newId(), name: cleanName(file.name), size: file.size, pages, page: 1, added: Date.now() };
+  let pages = 0, thumb = false;
+  let doc;
+  try { doc = await openDocument(file); pages = doc.numPages; } catch { closeDocument(doc); throw new Error(t('Il PDF non si apre: forse è danneggiato o protetto da password.')); }
+  thumb = await makeThumb(doc).catch(() => false);
+  closeDocument(doc);
+  const info = { id: newId(), name: cleanName(file.name), size: file.size, pages, page: 1, added: Date.now(), thumb };
   navigator.storage?.persist?.().catch(() => {}); // chiede al browser di non cancellare i file da solo
   await run([FILES, META], 'readwrite', (tx) => { tx.objectStore(FILES).put(file, info.id); tx.objectStore(META).put(info, info.id); });
   return info;

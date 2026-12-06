@@ -5,7 +5,7 @@
 import { h, icon, btn, modal, toast, uiDoc } from './ui.js';
 import { libraryFrame, libraryRow, normText } from './library.js';
 import { t } from './i18n.js';
-import { CONDITIONS, allConditions, conditionInfo, editCondition, openConditionList } from './conditions.js';
+import { CONDITIONS, allConditions, conditionInfo, editCondition, openConditionList, conditionIcon } from './conditions.js';
 import { effectList, editEffect, effectChip, passRounds } from './effects.js';
 import { durationOf } from './engine.js';
 
@@ -53,9 +53,10 @@ const exhaustion = (values) => Math.max(0, Math.min(MAX_EXHAUSTION, Math.floor(N
 // senza, tutto su una riga che scorre (finestra mobile).
 // Ogni scheda sceglie cosa mostrare: `useConc` (concentrazione) e `useExh` (indebolimento) per D&D;
 // `health()` = stato di salute da mostrare ({ label, note } o null) e `injuries()` = ferite
-// ([{ name, effect }]) per Cyberpunk RED.
+// ([{ name, effect }]) per Cyberpunk RED. `alerts()` = promemoria della scheda ([{ label, note, level, sec }],
+// es. armatura sfondata): un tocco porta alla sezione con `onAlert(sec)`.
 export function statusBar({ values, set, spells = () => [], effects = () => false, exhaustionMode, sysId, system = null, split = false,
-  useConc = true, useExh = true, health = null, injuries = null, formKey = null, onForm = null }) {
+  useConc = true, useExh = true, health = null, injuries = null, alerts = null, onAlert = null, formKey = null, onForm = null }) {
   const el = h('div', { class: `status-bar${split ? ' st-split' : ''}` });
   // la riga che scorre di lato: con la rotellina del mouse si scorre anche in verticale
   const active = split ? h('div', { class: 'st-active' }) : el;
@@ -106,7 +107,7 @@ export function statusBar({ values, set, spells = () => [], effects = () => fals
     });
     const exhText = h('div', { class: 'exh-text' });
     const exhBlock = useExh ? h('div', { class: 'lib-exh' },
-      h('div', { class: 'lib-group' }, h('span', {}, t('Indebolimento')), exhaustionMode === '2024' ? null : h('em', {}, t('ogni livello si somma ai precedenti'))),
+      h('div', { class: 'lib-group' }, h('span', { class: 'lib-group-ico' }, conditionIcon('indebolimento'), t('Indebolimento')), exhaustionMode === '2024' ? null : h('em', {}, t('ogni livello si somma ai precedenti'))),
       h('div', { class: 'exh-track' }, steps), exhText) : null;
     const draw = () => {
       const v = values();
@@ -117,7 +118,7 @@ export function statusBar({ values, set, spells = () => [], effects = () => fals
       const row = (c) => {
         const active = on.includes(c.id);
         return libraryRow({
-          badge: icon(active ? 'check' : c.custom ? 'edit' : 'list'), badgeCls: active ? 'on' : c.custom ? 'mine' : '',
+          badge: conditionIcon(c.id) || icon(active ? 'check' : c.custom ? 'edit' : 'list'), badgeCls: active ? 'on' : c.custom ? 'mine' : '',
           name: c.name, q, sub: c.effect || t('Nessun effetto scritto'), clamp: true,
           onClick: () => { toggleCond(c.id, !active); draw(); },
           end: h('span', { class: `lib-switch${active ? ' on' : ''}`, 'aria-hidden': 'true' }),
@@ -247,6 +248,7 @@ export function statusBar({ values, set, spells = () => [], effects = () => fals
     const n = useExh ? exhaustion(v) : 0;
     const hp = health?.(); // es. "Gravemente ferito" (Cyberpunk RED)
     const inj = injuries?.() || [];
+    const warn = alerts?.() || [];
     // forma selvatica assunta (segnata nella sua mini-scheda): foto e nome; un tocco porta alla mini-scheda
     const forms = formKey && Array.isArray(v[formKey]) ? v[formKey] : [];
     const form = forms.find((x) => x && x.attiva);
@@ -257,23 +259,24 @@ export function statusBar({ values, set, spells = () => [], effects = () => fals
         h('span', {}, String(form.nome || '').trim() || t('Senza nome'))) : null,
       hp ? h('span', { class: `st-chip st-health${hp.level ? ` st-${hp.level}` : ''}`, title: hp.note || '' }, icon('alert'), h('span', {}, hp.label)) : null,
       inj.length ? h('button', { type: 'button', class: 'st-chip st-inj', onclick: () => showInjuries(inj) }, h('span', {}, t('Ferite critiche')), h('b', {}, String(inj.length))) : null,
+      ...warn.map((a) => h('button', { type: 'button', class: `st-chip st-health st-alert st-${a.level || 'lieve'}`, title: a.note || '', onclick: () => onAlert?.(a.sec) }, icon('alert'), h('span', {}, a.label))),
       conc ? h('span', { class: 'st-chip st-conc' },
-        icon('target'), h('span', {}, t('Concentrazione')), h('b', {}, conc),
+        conditionIcon('concentrazione'), h('span', {}, t('Concentrazione')), h('b', {}, conc),
         h('button', { type: 'button', class: 'st-x', title: t('Termina la concentrazione'), 'aria-label': t('Termina la concentrazione'),
           onclick: () => { set('_concentrazione', undefined); toast(t('Concentrazione terminata')); } }, icon('x'))) : null,
       ...on.map((id) => {
         const c = conditionInfo(id, v, sysId);
-        return h('button', { type: 'button', class: 'st-chip st-cond', title: c.effect || '', onclick: () => showCondition(id) }, c.name);
+        return h('button', { type: 'button', class: 'st-chip st-cond', title: c.effect || '', onclick: () => showCondition(id) }, conditionIcon(id), c.name);
       }),
       n ? h('button', { type: 'button', class: `st-chip st-cond st-exh${n >= MAX_EXHAUSTION ? ' st-dead' : ''}`, title: exhaustionRows(n, exhaustionMode).join(' · '), onclick: openConditions },
-        t('Indebolimento {n}', { n })) : null,
+        conditionIcon('indebolimento'), t('Indebolimento {n}', { n })) : null,
       ...effs.map((e) => effectChip(e, () => editEff(e), system)),
     ].filter(Boolean);
     // prima tutto ciò che è attivo (concentrazione per prima), poi i pulsanti per aggiungere
     const buttons = [
       h('button', { type: 'button', class: 'btn ghost small st-add', onclick: openConditions }, icon('plus'), h('span', {}, t('Condizione'))),
-      conc || !useConc ? null : h('button', { type: 'button', class: 'btn ghost small st-add', onclick: startConcentration }, icon('target'), h('span', {}, t('Concentrazione'))),
-      effects() ? h('button', { type: 'button', class: 'btn ghost small st-add', onclick: () => editEff(null) }, icon('spark'), h('span', {}, t('Effetto'))) : null,
+      conc || !useConc ? null : h('button', { type: 'button', class: 'btn ghost small st-add', onclick: startConcentration }, conditionIcon('concentrazione'), h('span', {}, t('Concentrazione'))),
+      effects() ? h('button', { type: 'button', class: 'btn ghost small st-add', onclick: () => editEff(null) }, conditionIcon('effetto'), h('span', {}, t('Effetto'))) : null,
       effs.some((e) => durationOf(e) === 'round') ? h('button', { type: 'button', class: 'btn small st-turn', title: t('Toglie un round a tutti gli effetti'), onclick: endTurn }, icon('next'), h('span', {}, t('Fine turno'))) : null,
     ].filter(Boolean);
     if (!split) { el.replaceChildren(...chips, ...buttons); fade(); return; }

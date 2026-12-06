@@ -181,7 +181,7 @@ export function characterRows(sys, { get, setOpt, setValue, background = false, 
       on: !get().options.noAutoKO, onChange: (on) => setOpt('noAutoKO', !on),
     }) : null,
     sys.status ? switchRow({
-      ico: conditionIcon('effetto'), title: t('Effetti'),
+      ico: conditionIcon(sys.effects?.icon) || conditionIcon('effetto'), title: t('Effetti'),
       text: t(sys.effects?.settingText || 'Cosa fanno, quanto durano, come cambiano le statistiche.'),
       on: !!get().options.effects, onChange: async (on) => {
         // spegnendoli, gli effetti attivi si tolgono (altrimenti cambierebbero le statistiche di nascosto)

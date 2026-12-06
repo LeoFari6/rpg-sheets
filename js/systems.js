@@ -306,7 +306,7 @@ export const DND5E = {
   // condizioni, indebolimento e concentrazione in cima alla scheda (vedi status.js)
   status: { hp: 'pf', save: 'ts_cos' },
   theme: 'fantasy', // titoli e numeri con un carattere graziato
-  tabIcons: { Principale: 'drago', Privilegi: 'privilegio', Equipaggiamento: 'zaino', Incantesimi: 'pergamena', Storia: 'libro',
+  tabIcons: { Principale: 'drago', Partita: 'drago', Abilità: 'd20', Privilegi: 'privilegio', Equipaggiamento: 'zaino', Incantesimi: 'pergamena', Storia: 'libro',
     'Compagni e forme': 'forma', 'Forme selvatiche': 'forma', Compagni: 'compagno', Note: 'note' }, // disegno accanto al nome della tab (solo su computer; icons/condizioni)
   // Cosa recupera ogni riposo (menu ⋯ della scheda). Gli usi dei privilegi si
   // recuperano in base alla loro ricarica, senza bisogno di regole qui.
@@ -702,7 +702,14 @@ const CPR_WEAPON_SKILLS = [['Pistole', 'pistole'], ['Armi a spalla', 'spalla'], 
 const weaponRoll = CPR_WEAPON_SKILLS.reduceRight((rest, [l, k]) => `if(@row.abilita == "${l.replace(/'/g, "\\'")}", @${k}, ${rest})`, '0');
 
 export const CYBERPUNK_RED = {
-  effects: { settingText: 'Droghe, programmi, cyberware attivato: quanto durano e cosa cambiano.', sections: ['stat', 'combattimento', 'ab_0', 'ab_1', 'ab_2', 'ab_3', 'ab_4', 'ab_5', 'ab_6', 'ab_7', 'ab_8'] }, // statistiche che un effetto può cambiare
+  effects: {
+    settingText: 'Droghe, programmi, cyberware attivato: quanto durano e cosa cambiano.',
+    icon: 'medicine', // icona del pulsante Effetto e dell'impostazione (icons/condizioni)
+    durations: ['round', 'sempre'], // niente riposi in questa scheda
+    namePh: 'es. Stimolante da combattimento, Antidolorifico, Programma attivo',
+    textPh: 'es. Ignori il dolore delle ferite finché dura; quando passa, un tiro per la dipendenza',
+    roundHint: '1 minuto = 20 round (un round dura circa 3 secondi). "Fine turno" toglie un round.',
+    sections: ['stat', 'combattimento', 'ab_0', 'ab_1', 'ab_2', 'ab_3', 'ab_4', 'ab_5', 'ab_6', 'ab_7', 'ab_8'] }, // statistiche che un effetto può cambiare
   id: 'cyberpunk-red',
   name: 'Cyberpunk RED',
   icon: 'teschio', // disegno accanto al nome nella home (icons/condizioni)
@@ -729,7 +736,7 @@ export const CYBERPUNK_RED = {
   builtin: true,
   version: 1,
   theme: 'cyber',
-  tabIcons: { Principale: 'teschio', Abilità: 'processore', Equipaggiamento: 'cyberocchio', Compagni: 'drone', Storia: 'cybercuore', Note: 'note' },
+  tabIcons: { Principale: 'teschio', Partita: 'teschio', Abilità: 'processore', Equipaggiamento: 'cyberocchio', Compagni: 'drone', Storia: 'cybercuore', Note: 'note' },
   sections: [
     // ---- tab Principale ----
     // nell'ordine della scheda ufficiale: chi sei, statistiche, salute, armatura e armi, ferite

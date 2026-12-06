@@ -48,15 +48,34 @@ export const CONDITIONS_2024 = CONDITIONS.map(([id, name, effect]) => [id, name,
 // Icone delle condizioni del manuale (e di concentrazione e indebolimento): in icons/condizioni/<id>.png,
 // disegni neri su fondo trasparente usati come maschera, così prendono il colore del tema.
 const COND_ICONS = new Set(['accecato', 'affascinato', 'afferrato', 'assordato', 'avvelenato', 'incapacitato', 'invisibile', 'paralizzato',
-  'pietrificato', 'prono', 'spaventato', 'stordito', 'privo_di_sensi', 'trattenuto', 'concentrazione', 'indebolimento', 'effetto', 'clessidra', 'infinito', 'pergamena', 'ispirazione', 'azione', 'privilegio', 'forma', 'compagno', 'drago', 'teschio', 'drone', 'zaino', 'libro', 'note', 'cyberocchio', 'processore', 'cybercuore', 'd4', 'd6', 'd8', 'd10', 'd12', 'd20']);
+  'pietrificato', 'prono', 'spaventato', 'stordito', 'privo_di_sensi', 'trattenuto', 'concentrazione', 'indebolimento', 'effetto', 'clessidra', 'infinito', 'pergamena', 'ispirazione', 'azione', 'privilegio', 'forma', 'compagno', 'drago', 'teschio', 'drone', 'zaino', 'libro', 'note', 'cyberocchio', 'processore', 'cybercuore', 'd4', 'd6', 'd8', 'd10', 'd12', 'd20', 'medicine']);
 export const hasConditionIcon = (id) => COND_ICONS.has(id);
+
+// Ogni disegno si legge una volta e si tiene come dato (data URL): la finestra mobile non riesce
+// a caricare le maschere da un indirizzo, così le icone si vedono anche lì
+const icoData = new Map(); // id → data URL
+const icoWaiting = new Map(); // id → icone già create che aspettano il dato
+const icoUrl = (id) => new URL(`icons/condizioni/${id}.png`, location.href).href; // indirizzo completo, vale anche dalla finestra mobile
+function loadIconData(id) {
+  if (icoWaiting.has(id)) return;
+  icoWaiting.set(id, new Set());
+  fetch(icoUrl(id)).then((r) => (r.ok ? r.blob() : Promise.reject()))
+    .then((b) => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(b); }))
+    .then((data) => {
+      icoData.set(id, data);
+      for (const el of icoWaiting.get(id)) el.style.setProperty('--ico', `url("${data}")`);
+      icoWaiting.get(id).clear();
+    })
+    .catch(() => { icoWaiting.delete(id); }); // resta l'indirizzo (offline senza cache…): si riprova la prossima volta
+}
 
 /** L'icona della condizione `id` (null se non ce n'è una, es. condizioni personalizzate). */
 export function conditionIcon(id) {
   if (!COND_ICONS.has(id)) return null;
   const el = h('span', { class: 'cond-ico', 'aria-hidden': 'true' });
-  // indirizzo completo: la finestra mobile non ha un indirizzo suo da cui partire
-  el.style.setProperty('--ico', `url("${new URL(`icons/condizioni/${id}.png`, location.href).href}")`);
+  const data = icoData.get(id);
+  el.style.setProperty('--ico', `url("${data || icoUrl(id)}")`);
+  if (!data) { loadIconData(id); icoWaiting.get(id)?.add(el); }
   return el;
 }
 

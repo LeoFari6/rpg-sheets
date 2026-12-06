@@ -55,10 +55,11 @@ export const ICON_CREDITS = [
   { id: 'd10', author: 'Skoll', source: 'https://game-icons.net/1x1/skoll/d10.html', license: 'CC BY 3.0' },
   { id: 'd12', author: 'Skoll', source: 'https://game-icons.net/1x1/skoll/d12.html', license: 'CC BY 3.0' },
   { id: 'd20', author: 'Delapouite', source: 'https://game-icons.net/1x1/delapouite/dice-twenty-faces-twenty.html', license: 'CC BY 3.0' },
+  { id: 'medicine', author: 'Delapouite', source: 'https://game-icons.net/1x1/delapouite/medicines.html', license: 'CC BY 3.0' },
 ];
 
 // nome della condizione per l'elenco (le icone che non sono di una condizione: effetti e impostazioni)
-const EXTRA = { concentrazione: 'Concentrazione', indebolimento: 'Indebolimento', effetto: 'Effetto', clessidra: 'Effetto a tempo', infinito: 'Effetto senza limite', pergamena: 'Incantesimi e slot separati nel multiclasse', ispirazione: 'Ispirazione', azione: 'Azioni disponibili', privilegio: 'Privilegi', forma: 'Forme selvatiche', compagno: 'Compagni ed evocazioni', drago: 'Schede di D&D', teschio: 'Cyberpunk RED', drone: 'Compagni e droni', zaino: 'Equipaggiamento', libro: 'Storia (D&D)', note: 'Note', cyberocchio: 'Equipaggiamento e cyberware', processore: 'Abilità', cybercuore: 'Storia (Cyberpunk RED)', d4: 'Icona degli effetti: d4', d6: 'Icona degli effetti: d6', d8: 'Icona degli effetti: d8', d10: 'Icona degli effetti: d10', d12: 'Icona degli effetti: d12', d20: 'Icona degli effetti: d20' };
+const EXTRA = { concentrazione: 'Concentrazione', indebolimento: 'Indebolimento', effetto: 'Effetto', clessidra: 'Effetto a tempo', infinito: 'Effetto senza limite', pergamena: 'Incantesimi e slot separati nel multiclasse', ispirazione: 'Ispirazione', azione: 'Azioni disponibili', privilegio: 'Privilegi', forma: 'Forme selvatiche', compagno: 'Compagni ed evocazioni', drago: 'Schede di D&D', teschio: 'Cyberpunk RED', drone: 'Compagni e droni', zaino: 'Equipaggiamento', libro: 'Storia (D&D)', note: 'Note', cyberocchio: 'Equipaggiamento e cyberware', processore: 'Abilità', cybercuore: 'Storia (Cyberpunk RED)', d4: 'Icona degli effetti: d4', d6: 'Icona degli effetti: d6', d8: 'Icona degli effetti: d8', d10: 'Icona degli effetti: d10', d12: 'Icona degli effetti: d12', d20: 'Icona degli effetti: d20; Abilità (D&D, vista compatta)', medicine: 'Effetti (Cyberpunk RED)' };
 const nameOf = (id) => t(CONDITIONS.find(([x]) => x === id)?.[1] || EXTRA[id] || id);
 
 const ext = (href, text) => h('a', { href, target: '_blank', rel: 'noopener noreferrer', class: 'rt-web' }, text);

@@ -149,6 +149,7 @@ export function renderSheet({ system, values, onChange, options = { weight: true
   }
 
   const root = h('div', { class: `sheet${system.theme ? ` ${system.theme}` : ''}` });
+  root.tabIcons = system.tabIcons || {}; // la ricerca usa gli stessi disegni delle tab (vedi search.js)
   marked = root;
   const pages = tabs.map((t) => h('div', { class: 'sheet-page', dataset: { tab: t.name } },
     ctx.print && tabs.length > 1 ? h('h2', { class: 'print-tab' }, tr(t.name)) : null,
@@ -1363,26 +1364,35 @@ const FIELD_RENDERERS = {
       if (!root) return;
       if (!e.go) return; // azioni comuni: solo un promemoria
       if (e.go.feat) { goTo(e.go.feat); return; }
-      const sec = root.querySelector(`.sec[data-sec="${sectionOf(e.go.fld)?.id}"]`);
-      if (!sec) return;
-      let el = null;
-      if (e.go.fld?.groupBy) {
-        // lista divisa in gruppi (es. cyberware per parte del corpo): si apre il gruppo della riga
+      const secSel = `.sec[data-sec="${sectionOf(e.go.fld)?.id}"]`;
+      if (!root.querySelector(secSel)) return;
+      const secNow = () => root.querySelector(secSel) || document.createElement('div'); // si ridisegna aprendo i gruppi
+      // apre il gruppo della riga (se chiuso): l'elenco si ridisegna, quindi la riga si cerca subito dopo
+      const openGroup = (g) => {
+        const gEl = secNow().querySelector(`.lgroup[data-group="${g}"]`);
+        if (gEl && !gEl.classList.contains('open')) { gEl.querySelector('.lgroup-head')?.click(); return true; }
+        return false;
+      };
+      const groupRows = (g) => [...(secNow().querySelector(`.lgroup[data-group="${g}"]`) || secNow()).querySelectorAll('table.list tbody tr')];
+      let find;
+      let opened = false;
+      if (e.go.name === undefined && e.go.fld?.groupBy) {
+        // lista divisa in gruppi (es. cyberware per parte del corpo)
         const all = Array.isArray(ctx.values[e.go.fld.key]) ? ctx.values[e.go.fld.key] : [];
         const values = (e.go.fld.groups || []).map((g) => (Array.isArray(g) ? g[0] : g.value));
         const gOf = (r) => { const v = toNum(r?.[e.go.fld.groupBy]); return values.includes(v) ? v : values[0]; };
         const g = gOf(all[e.go.i]);
-        const groupEl = () => sec.querySelector(`.lgroup[data-group="${g}"]`);
-        if (groupEl() && !groupEl().classList.contains('open')) groupEl().querySelector('.lgroup-head')?.click();
         const nth = all.slice(0, e.go.i).filter((r) => gOf(r) === g).length;
-        el = groupEl()?.querySelectorAll('table.list tbody tr')[nth];
-      } else if (e.go.i !== undefined) el = sec.querySelectorAll('table.list tbody tr')[e.go.i];
+        opened = openGroup(g);
+        find = () => groupRows(g)[nth];
+      } else if (e.go.i !== undefined) find = () => secNow().querySelectorAll('table.list tbody tr')[e.go.i];
       else {
-        const groupEl = () => sec.querySelector(`.lgroup[data-group="${e.go.liv}"]`);
-        if (groupEl() && !groupEl().classList.contains('open')) groupEl().querySelector('.lgroup-head')?.click(); // apre il livello
-        el = [...(groupEl() || sec).querySelectorAll('table.list tbody tr')].find((trEl) => (trEl.firstElementChild?.querySelector('input:not([type=checkbox])')?.value || '').trim() === e.go.name);
+        // incantesimo: gruppo del suo livello, poi la riga con quel nome
+        opened = openGroup(e.go.liv);
+        find = () => groupRows(e.go.liv).find((trEl) => (trEl.firstElementChild?.querySelector('input:not([type=checkbox])')?.value || '').trim() === e.go.name);
       }
-      if (el) reveal(root, { el, name: '', where: '', tab: '' });
+      const go = () => { const el = find(); if (el) reveal(root, { el, name: '', where: '', tab: '' }); };
+      if (opened) requestAnimationFrame(() => setTimeout(go, 30)); else go();
     };
     const setHidden = (list) => ctx.set('_azioni_nascoste', list.length ? list : undefined);
     const drawActions = (eng) => {

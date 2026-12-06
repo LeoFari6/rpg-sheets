@@ -4,13 +4,42 @@
 // e, se serve, di quanto cambia alcune statistiche (+2 alla CA…): la scheda le mostra già
 // cambiate, con un segno che dice da quale effetto. Si salvano in _effetti (vedi engine.js).
 // Le durate in round si scrivono solo in round (1 minuto = 10 round si calcola al tavolo), al massimo 600.
-import { h, icon, modal } from './ui.js';
+import { h, icon, modal, toast } from './ui.js';
 import { libraryHead } from './library.js';
 import { conditionIcon, hasConditionIcon } from './conditions.js';
 import { t } from './i18n.js';
+import { listKey } from './spells.js';
 import { activeEffects, durationOf, effectMods, MODDABLE, MAX_MOD } from './engine.js';
 
 export const MAX_ROUNDS = 600; // un'ora: il riposo breve li termina comunque
+
+// ---- preferiti: effetti da riusare (salvati in questo browser, un elenco per scheda) ----
+export const MAX_FAVS = 30;
+const FAV_KEY = 'gdr-schede/effetti-preferiti';
+const favName = (n) => String(n || '').trim().toLocaleLowerCase();
+/** Effetti preferiti della scheda `sysId` (modelli senza id). */
+export function loadFavEffects(sysId) {
+  try {
+    const v = JSON.parse(localStorage.getItem(listKey(FAV_KEY, sysId)) || '[]');
+    return Array.isArray(v) ? v.filter((e) => e && String(e.name || '').trim()).slice(0, MAX_FAVS) : [];
+  } catch { return []; }
+}
+function saveFavEffects(list, sysId) {
+  try { localStorage.setItem(listKey(FAV_KEY, sysId), JSON.stringify(list.slice(0, MAX_FAVS))); } catch { toast(t('spazio di archiviazione del browser esaurito'), 'error'); }
+}
+const isFav = (name, sysId) => loadFavEffects(sysId).some((f) => favName(f.name) === favName(name));
+/** Mette (o aggiorna, per nome) un effetto nei preferiti; false se sono già al massimo. */
+function addFav(e, sysId) {
+  const list = loadFavEffects(sysId);
+  const { id, ...tpl } = e;
+  const i = list.findIndex((f) => favName(f.name) === favName(e.name));
+  if (i >= 0) list[i] = tpl;
+  else if (list.length >= MAX_FAVS) return false;
+  else list.push(tpl);
+  saveFavEffects(list, sysId);
+  return true;
+}
+const removeFav = (name, sysId) => saveFavEffects(loadFavEffects(sysId).filter((f) => favName(f.name) !== favName(name)), sysId);
 
 /** Effetti validi del personaggio. */
 export const effectList = activeEffects;
@@ -81,18 +110,21 @@ export const modsSummary = (e, system) => effectMods(e).map((m) => `${statLabel(
  */
 export async function editEffect(orig, system = null) {
   let result = null;
+  const cfg = system?.effects || {}; // testi ed esempi propri della scheda (es. droghe e programmi in Cyberpunk)
   let dur = orig ? durationOf(orig) : 'round';
-  const name = h('input', { class: 'eff-name', type: 'text', value: orig?.name || '', placeholder: t('es. Ispirazione bardica, Ira, Benedizione'), 'aria-label': t('Nome dell\'effetto'), maxlength: 60 });
+  const name = h('input', { class: 'eff-name', type: 'text', value: orig?.name || '', placeholder: t(cfg.namePh || 'es. Ispirazione bardica, Ira, Benedizione'), 'aria-label': t('Nome dell\'effetto'), maxlength: 60 });
   const amount = h('input', { class: 'eff-amount', type: 'number', inputmode: 'numeric', min: 1, max: MAX_ROUNDS, value: orig && durationOf(orig) === 'round' ? Number(orig.rounds) : 10, 'aria-label': t('Round') });
   const step = (d) => { amount.value = String(Math.max(1, Math.min(MAX_ROUNDS, (Number(amount.value) || 0) + d))); };
-  const testo = autoGrow(h('textarea', { class: 'input eff-text', rows: 2, value: orig?.testo || '', placeholder: t('es. Un dado d6 da aggiungere a una prova, un attacco o un tiro salvezza entro 10 minuti') }));
+  const testo = autoGrow(h('textarea', { class: 'input eff-text', rows: 2, value: orig?.testo || '', placeholder: t(cfg.textPh || 'es. Un dado d6 da aggiungere a una prova, un attacco o un tiro salvezza entro 10 minuti') }));
   const stepBtn = (label, d, aria) => h('button', { type: 'button', class: 'eff-step', 'aria-label': aria, onclick: () => step(d) }, label);
 
   // durata: quattro scelte; con "Round" compare il contatore
   const roundsBox = h('div', { class: 'eff-field' }, h('span', { class: 'lbl' }, orig && durationOf(orig) === 'round' ? t('Round rimasti') : t('Durata in round')),
     h('div', { class: 'eff-stepper' }, stepBtn('−', -1, t('Un round in meno')), amount, stepBtn('+', 1, t('Un round in più'))),
-    h('p', { class: 'eff-hint' }, icon('hourglass'), h('span', {}, t('1 minuto = 10 round. "Fine turno" toglie un round; il riposo breve fa passare un\'ora.'))));
-  const durBtns = Object.keys(DUR_LABEL).map((k) => h('button', { type: 'button', class: 'eff-dur', dataset: { d: k }, onclick: () => { dur = k; drawDur(); } }, t(DUR_LABEL[k])));
+    h('p', { class: 'eff-hint' }, conditionIcon('clessidra'), h('span', {}, t(cfg.roundHint || '1 minuto = 10 round. "Fine turno" toglie un round; il riposo breve fa passare un\'ora.'))));
+  // durate offerte: tutte, o quelle della scheda (senza riposi niente "fino al riposo"); quella già scelta resta
+  const durKeys = Object.keys(DUR_LABEL).filter((k) => !cfg.durations || cfg.durations.includes(k) || k === dur);
+  const durBtns = durKeys.map((k) => h('button', { type: 'button', class: 'eff-dur', dataset: { d: k }, onclick: () => { dur = k; drawDur(); } }, t(DUR_LABEL[k])));
   const drawDur = () => {
     durBtns.forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.d === dur)));
     roundsBox.hidden = dur !== 'round';
@@ -139,6 +171,50 @@ export async function editEffect(orig, system = null) {
       icon('plus'), h('span', {}, t('Cambia una statistica'))) : null);
   drawMods();
 
+  // preferiti: la stella in fondo lo salva (al momento di "Salva"); creando un effetto nuovo,
+  // in alto l'elenco dei preferiti: un tocco riempie la finestra
+  const sysId = system?.id;
+  let fav = !!orig && isFav(orig.name, sysId);
+  const favBtn = h('button', { type: 'button', class: 'btn small ghost eff-fav-btn', onclick: () => {
+    if (!fav && !isFav(name.value, sysId) && loadFavEffects(sysId).length >= MAX_FAVS) {
+      toast(t('Al massimo {n} effetti preferiti: togline uno per aggiungerne altri.', { n: MAX_FAVS }), 'error', 4000);
+      return;
+    }
+    fav = !fav; drawFav();
+  } });
+  const drawFav = () => {
+    favBtn.setAttribute('aria-pressed', String(fav));
+    favBtn.title = fav ? t('Nei preferiti') : t('Aggiungi ai preferiti');
+    favBtn.replaceChildren(icon('star'), h('span', {}, fav ? t('Nei preferiti') : t('Aggiungi ai preferiti')));
+  };
+  drawFav();
+  const fill = (f) => {
+    name.value = f.name || '';
+    dur = durKeys.includes(f.durata) ? f.durata : 'round';
+    if (dur === 'round') amount.value = String(Math.max(1, Math.min(MAX_ROUNDS, Number(f.rounds) || 10)));
+    drawDur();
+    testo.value = f.testo || '';
+    testo.dispatchEvent(new Event('input'));
+    mods.splice(0, mods.length, ...effectMods(f).map((m) => ({ ...m })));
+    drawMods();
+    ico = icons.includes(f.icon) ? f.icon : '';
+    drawIco();
+    fav = true; drawFav();
+  };
+  const favBox = h('div', { class: 'eff-field eff-favs' });
+  const drawFavs = () => {
+    const list = orig ? [] : loadFavEffects(sysId);
+    favBox.hidden = !list.length;
+    favBox.replaceChildren(
+      h('span', { class: 'lbl' }, t('Preferiti'), h('small', { class: 'eff-fav-count' }, `${list.length}/${MAX_FAVS}`)),
+      h('div', { class: 'eff-fav-list' }, list.map((f) => h('span', { class: 'eff-fav' },
+        h('button', { type: 'button', class: 'eff-fav-pick', title: [f.testo, modsSummary(f, system)].filter(Boolean).join('\n') || t('Usa questo effetto'), onclick: () => fill(f) },
+          effectIcon(f), h('span', {}, f.name), h('small', {}, fmtDuration(f))),
+        h('button', { type: 'button', class: 'eff-fav-del', title: t('Togli dai preferiti'), 'aria-label': t('Togli «{nome}» dai preferiti', { nome: f.name }),
+          onclick: () => { removeFav(f.name, sysId); if (favName(name.value) === favName(f.name)) { fav = false; drawFav(); } drawFavs(); } }, icon('x'))))));
+  };
+  drawFavs();
+
   const read = () => {
     const n = name.value.trim();
     if (!n) return null;
@@ -153,10 +229,18 @@ export async function editEffect(orig, system = null) {
     return out;
   };
   const finish = (e, value) => { result = value; e.currentTarget.closest('form').requestSubmit(); };
-  const save = (e) => { const v = read(); if (!v) { (name.value.trim() ? amount : name).focus(); return; } finish(e, v); };
+  const save = (e) => {
+    const v = read();
+    if (!v) { (name.value.trim() ? amount : name).focus(); return; }
+    if (fav && orig && favName(orig.name) !== favName(v.name) && isFav(orig.name, sysId)) removeFav(orig.name, sysId); // rinominato: il preferito segue il nuovo nome
+    if (fav && !addFav(v, sysId)) toast(t('Al massimo {n} effetti preferiti: togline uno per aggiungerne altri.', { n: MAX_FAVS }), 'error', 4000);
+    if (!fav) { removeFav(v.name, sysId); if (orig && favName(orig.name) !== favName(v.name)) removeFav(orig.name, sysId); }
+    finish(e, v);
+  };
   const body = h('div', { class: 'lib eff' },
     libraryHead(orig ? t('Effetto') : t('Nuovo effetto'), t('Cosa fa, quanto dura e quali statistiche cambia.')),
     h('div', { class: 'eff-body' },
+      favBox,
       h('label', { class: 'eff-field' }, h('span', { class: 'lbl' }, t('Nome')), name),
       h('div', { class: 'eff-field' }, h('span', { class: 'lbl' }, t('Quanto dura')), h('div', { class: 'eff-durs' }, durBtns)),
       roundsBox,
@@ -165,10 +249,11 @@ export async function editEffect(orig, system = null) {
       groups.length ? h('div', { class: 'eff-field' }, h('span', { class: 'lbl' }, t('Cambia le statistiche')), modsBox) : null),
     h('div', { class: 'lib-foot' },
       orig ? h('button', { type: 'button', class: 'btn small ghost danger', onclick: (e) => finish(e, 'remove') }, icon('trash'), h('span', {}, t('Togli'))) : null,
+      favBtn,
       h('span', { class: 'lib-sp' }),
       h('button', { type: 'button', class: 'btn small primary', onclick: save }, icon('check'), h('span', {}, t('Salva')))));
   // Invio dal nome o dalla durata: salva
-  for (const el of [name, amount]) el.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const v = read(); if (v) { result = v; el.closest('form').requestSubmit(); } } });
+  for (const el of [name, amount]) el.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (read()) save({ currentTarget: el }); } });
   await modal({ cls: 'lib-modal lib-narrow', wide: true, outside: true, body, actions: [{ label: 'ok', value: true, cls: 'primary sys-hidden' }] });
   return result;
 }

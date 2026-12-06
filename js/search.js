@@ -2,6 +2,7 @@
 // o un campo scrivendone il nome, e ci porta (apre la tab, la sezione e il gruppo giusti).
 // Cerca in ciò che la scheda mostra, quindi vale per tutte le schede e anche nella finestra mobile.
 import { h, icon, modal } from './ui.js';
+import { conditionIcon } from './conditions.js';
 import { t } from './i18n.js';
 
 const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -12,6 +13,16 @@ const KINDS = {
   spell: ['wand', 'Incantesimo'], item: ['weight', 'Oggetto'], attack: ['target', 'Attacco'], row: ['list', 'Voce'],
   feat: ['book', 'Privilegio'], note: ['note', 'Appunto'], skill: ['check', 'Abilità'], field: ['edit', 'Campo'], section: ['list', 'Sezione'],
 };
+// disegno del risultato: lo stesso della tab che contiene quel tipo di cose (come la scheda le
+// ha scelte, es. il d20 per le abilità in D&D e il processore in Cyberpunk), altrimenti uno comune
+const KIND_TAB = { spell: ['Incantesimi', 'pergamena'], feat: ['Privilegi', 'privilegio'], item: ['Equipaggiamento', 'zaino'], skill: ['Abilità', null], note: ['Note', 'note'] };
+function kindIcon(r, tabIcons) {
+  if (r.kind === 'attack') return conditionIcon('azione');
+  if (r.kind === 'item' && /cyberware/.test(r.el.closest('.f')?.dataset.key || '')) return conditionIcon('cyberocchio') || conditionIcon('zaino');
+  const [tab, fallback] = KIND_TAB[r.kind] || [];
+  const id = tab && (tabIcons?.[tab] || fallback);
+  return (id && conditionIcon(id)) || icon((KINDS[r.kind] || KINDS.field)[0]);
+}
 // righe delle tabelle: il tipo dalla tabella in cui stanno
 const rowKind = (el) => {
   const key = el.closest('.f')?.dataset.key || '';
@@ -113,6 +124,7 @@ export function highlight(el) {
  */
 export async function openSheetSearch(root, { pick = false, query = '' } = {}) {
   const all = searchTargets(root);
+  const tabIcons = (root.classList?.contains('sheet') ? root : root.querySelector?.('.sheet'))?.tabIcons || root.closest?.('.sheet')?.tabIcons || {};
   const input = h('input', { class: 'srch-input', type: 'search', value: query, placeholder: pick ? t('Cerca la parte della scheda da collegare…') : t('Cerca incantesimi, privilegi, oggetti, abilità…'), 'aria-label': t('Cerca nella scheda'), autocomplete: 'off', enterkeyhint: 'search' });
   const list = h('div', { class: 'srch-list', role: 'listbox' });
   const foot = h('div', { class: 'srch-foot' });
@@ -147,13 +159,13 @@ export async function openSheetSearch(root, { pick = false, query = '' } = {}) {
     let lastTab = null;
     shown.forEach((r, i) => {
       if (r.tab !== lastTab) { lastTab = r.tab; rows.push(h('div', { class: 'srch-group' }, t(r.tab) || t('Scheda'))); }
-      const [ico, kind] = KINDS[r.kind] || KINDS.field;
+      const [, kind] = KINDS[r.kind] || KINDS.field;
       rows.push(h('button', {
         type: 'button', class: 'srch-item', role: 'option', 'aria-selected': String(i === active),
         onmousemove: () => { if (active !== i) setActive(i); },
         onclick: (e) => { picked = r; e.currentTarget.closest('form').requestSubmit(); },
       },
-        h('span', { class: 'srch-ico' }, icon(ico)),
+        h('span', { class: 'srch-ico' }, kindIcon(r, tabIcons)),
         h('span', { class: 'srch-txt' }, h('strong', {}, marked(r.name, q)), h('small', {}, [t(kind), r.where].filter(Boolean).join(' · '))),
         h('span', { class: 'srch-go' }, icon('back'))));
     });

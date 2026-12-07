@@ -1388,6 +1388,7 @@ dialog.modal h2 { font-size: 1.1rem; margin-bottom: .9rem; }
 .conc-alert.out { opacity: 0; transform: translate(-50%, 8px); transition: .2s; }
 @keyframes conc-in { from { opacity: 0; transform: translate(-50%, 12px); } }
 .conc-ico { flex: none; width: 2.2rem; height: 2.2rem; display: grid; place-items: center; border-radius: 50%; background: var(--accent-soft); color: var(--accent); }
+.conc-ico .cond-ico { width: 1.3rem; height: 1.3rem; }
 .conc-txt { flex: 1; min-width: 0; display: grid; gap: .1rem; font-size: .86rem; }
 .conc-txt span { color: var(--ink-2); }
 .conc-btns { flex: none; display: flex; gap: .35rem; }
@@ -1782,6 +1783,8 @@ dialog.modal.lib-modal .modal-actions { display: none; }
 .lib-empty strong { color: var(--ink-2); }
 .lib-empty-ico { display: grid; place-items: center; width: 3rem; height: 3rem; border-radius: 50%; background: var(--accent-soft); color: var(--accent); }
 .lib-empty-ico .icon { width: 1.4rem; height: 1.4rem; }
+.lib-empty-ico .cond-ico { width: 1.6rem; height: 1.6rem; }
+.lib-go .cond-ico { width: 1.05rem; height: 1.05rem; }
 .lib-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; padding: .7rem 1rem .8rem; border-top: 1px solid var(--line); }
 .lib-sp { flex: 1; }
 .lib-note { flex-basis: 100%; margin: .2rem 0 0; color: var(--ink-3); font-size: .74rem; }

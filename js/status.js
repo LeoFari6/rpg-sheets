@@ -189,14 +189,14 @@ export function statusBar({ values, set, spells = () => [], effects = () => fals
       frame.setCount(list.length ? (shown.length === list.length ? t('{n} a concentrazione', { n: list.length }) : t('{n} di {tot}', { n: shown.length, tot: list.length })) : '');
       const rows = [];
       // un nome scritto che non è nella scheda: si può usare lo stesso
-      if (typed && !exact) rows.push(libraryRow({ badge: icon('plus'), badgeCls: 'mine', name: typed, sub: t('Concentrati su questo nome'), onClick: () => choose(typed), end: h('span', {}) }));
+      if (typed && !exact) rows.push(libraryRow({ badge: icon('plus'), badgeCls: 'mine', name: typed, sub: t('Concentrati su {nome}', { nome: typed }), onClick: () => choose(typed), end: h('span', {}) }));
       shown.forEach((s) => rows.push(libraryRow({
         badge: Number(s.liv) ? String(Number(s.liv)) : 'T', badgeCls: Number(s.liv) ? '' : 'cantrip',
         name: String(s.nome).trim(), q, sub: duration(s) || null,
-        onClick: () => choose(String(s.nome).trim()), end: h('span', { class: 'lib-go' }, icon('target')),
+        onClick: () => choose(String(s.nome).trim()), end: h('span', { class: 'lib-go' }, conditionIcon('concentrazione')),
       })));
       if (!rows.length) {
-        rows.push(h('div', { class: 'lib-empty' }, h('span', { class: 'lib-empty-ico' }, icon('target')),
+        rows.push(h('div', { class: 'lib-empty' }, h('span', { class: 'lib-empty-ico' }, conditionIcon('concentrazione')),
           h('p', {}, list.length ? t('Niente trovato per «{q}».', { q: typed }) : t('Nessun incantesimo a concentrazione nella scheda: scrivi il nome qui sopra.'))));
       }
       first = typed && !exact ? typed : shown[0] ? String(shown[0].nome).trim() : null;
@@ -304,7 +304,7 @@ export function concentrationCheck({ spell, damage, save, onFail, dcMax }) {
   const signed = (n) => (n >= 0 ? `+${n}` : `${n}`);
   const close = () => { el.classList.add('out'); setTimeout(() => el.remove(), 250); if (alertEl === el) alertEl = null; };
   const el = h('div', { class: 'conc-alert', role: 'alertdialog', 'aria-label': t('Concentrazione') },
-    h('div', { class: 'conc-ico' }, icon('target')),
+    h('div', { class: 'conc-ico' }, conditionIcon('concentrazione')),
     h('div', { class: 'conc-txt' },
       h('strong', {}, t('Concentrazione su {nome}', { nome: spell })),
       h('span', {}, t('Hai subito {n} danni: tiro salvezza su Costituzione, CD {cd}', { n: damage, cd: dc }) + (Number.isFinite(save) ? ` (${signed(save)})` : ''))),

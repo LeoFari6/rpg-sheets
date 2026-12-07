@@ -5,7 +5,7 @@ export const EN = {
   "Cerca o scrivi un incantesimo…": "Search or type a spell…",
   "Scrivi il nome dell'incantesimo…": "Type the spell's name…",
   "{n} a concentrazione": "{n} with concentration",
-  "Concentrati su questo nome": "Concentrate on this name",
+  "Concentrati su {nome}": "Concentrate on {nome}",
   "Nessun incantesimo a concentrazione nella scheda: scrivi il nome qui sopra.": "No concentration spells in the sheet: type the name above.",
   "Tocca una condizione per attivarla o toglierla.": "Tap a condition to turn it on or off.",
   "Attive": "Active",

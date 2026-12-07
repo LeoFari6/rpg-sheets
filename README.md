@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/dnd-play.png" width="820" alt="A D&D 5e sheet: armor class, initiative, hit points and hit dice">
+  <img src="docs/images/en/dnd-play.png" width="820" alt="A D&D 5e sheet: armor class, initiative, hit points and hit dice">
 </p>
 
 ---
@@ -40,24 +40,22 @@ doesn't ask you to create an account. It works offline too.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/home.png" alt="Home with the character list and the available sheets"></td>
-    <td width="50%"><img src="docs/images/dnd-spells.png" alt="Spells tab with spell slots and the spell list by level"></td>
+    <td width="50%"><img src="docs/images/en/home.png" alt="Home with the character list and the available sheets"></td>
+    <td width="50%"><img src="docs/images/en/dnd-spells.png" alt="Spells tab with spell slots and the spell list by level"></td>
   </tr>
   <tr>
     <td align="center"><sub>Home: your characters, sheets and PDF manuals</sub></td>
     <td align="center"><sub>Spells: slots, spellcasting stats and spells by level</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/images/cyberpunk-sheet.png" alt="A Cyberpunk RED sheet with role and stats"></td>
-    <td align="center"><img src="docs/images/mobile.png" width="240" alt="The D&D sheet on a phone"></td>
+    <td><img src="docs/images/en/cyberpunk-sheet.png" alt="A Cyberpunk RED sheet with role and stats"></td>
+    <td align="center"><img src="docs/images/en/mobile.png" width="240" alt="The D&D sheet on a phone"></td>
   </tr>
   <tr>
     <td align="center"><sub>Cyberpunk RED: role, stats and wound state</sub></td>
     <td align="center"><sub>On a phone</sub></td>
   </tr>
 </table>
-
-<sub>The screenshots show the Italian interface; English is available in the settings.</sub>
 
 ## What you can do
 

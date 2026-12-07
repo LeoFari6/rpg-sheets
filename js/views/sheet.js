@@ -363,7 +363,7 @@ export function renderCharacter(root, id) {
     if (!HEALTH_LEVEL[raw]) return null; // illeso: niente da mostrare
     const f = fieldsByKey.get(sys.status.health);
     const note = f?.sub ? tValues(interpolate(t(f.sub), e.resolver())) : '';
-    return { label: tValues(raw), level: HEALTH_LEVEL[raw], note };
+    return { label: t(raw), level: HEALTH_LEVEL[raw], note };
   };
   // promemoria della scheda (es. armatura sfondata, umanità bassa): quelli con la condizione vera
   const alertsNow = () => {

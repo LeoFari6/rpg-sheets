@@ -10,7 +10,17 @@
 
 <p align="center">
   Schede personaggio per <b>D&D 5ª edizione</b>, <b>D&D 5.5 (2024)</b> e <b>Cyberpunk RED</b>, da usare al tavolo.<br>
-  <a href="https://leofari6.github.io/gdr-schede/"><b>▶ Apri</b></a>
+  Gratuita, open source, senza account, funziona offline. I tuoi dati non lasciano mai il dispositivo.
+</p>
+
+<p align="center">
+  <a href="https://leofari6.github.io/gdr-schede/"><b>▶ Provala subito</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/LeoFari6/gdr-schede/issues">Segnala un problema o proponi un'idea</a>
+</p>
+
+<p align="center">
+  <img src="docs/images/dnd-play.png" width="820" alt="Una scheda di D&D 5e: classe armatura, iniziativa, punti ferita e dadi vita">
 </p>
 
 ---
@@ -21,19 +31,48 @@ Un'app per tenere le schede dei personaggi sul telefono, sul tablet o sul comput
 I dadi si tirano veri: l'app tiene la scheda in ordine e sempre a portata di mano.
 È gratuita e non chiede di creare un account. Funziona anche senza internet.
 
+- **Niente iscrizione, niente server**: funziona tutta nel browser.
+- **Offline** dopo la prima apertura, e si installa come un'app.
+- **Privata**: personaggi, immagini e audio restano sul tuo dispositivo.
+- **Decidi tu**: i valori si compilano da soli, ma puoi sempre scriverli a mano.
+
+## Immagini
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/home.png" alt="Home con l'elenco dei personaggi e le schede disponibili"></td>
+    <td width="50%"><img src="docs/images/dnd-spells.png" alt="Tab Incantesimi con gli slot e l'elenco degli incantesimi per livello"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Home: personaggi, schede e manuali in PDF</sub></td>
+    <td align="center"><sub>Incantesimi: slot, valori da incantatore e incantesimi per livello</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/cyberpunk-sheet.png" alt="Una scheda di Cyberpunk RED con ruolo e statistiche"></td>
+    <td align="center"><img src="docs/images/mobile.png" width="240" alt="La scheda di D&D sul telefono"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Cyberpunk RED: ruolo, statistiche e stato delle ferite</sub></td>
+    <td align="center"><sub>Sul telefono</sub></td>
+  </tr>
+</table>
+
 ## Cosa puoi fare
 
 - **Schede complete**: caratteristiche, abilità, combattimento, inventario, incantesimi,
   privilegi, storia e note. I valori si calcolano da soli, ma puoi sempre scriverli a mano.
 - **Al tavolo**: PF con i temporanei (trascina la barra o usa + e −), condizioni,
   concentrazione con promemoria del tiro salvezza, slot consumati quando lanci un
-  incantesimo, riposo breve e lungo, effetti a tempo in round (facoltativi) e il tasto
-  Annulla.
-- **Comoda da usare**: cerca nella scheda per nome, bloccala per non modificarla per
-  sbaglio e trova slot e usi dei privilegi tutti in un riquadro.
+  incantesimo, riposo breve e lungo, effetti a tempo in round (facoltativi, con i
+  preferiti da riusare) e il tasto Annulla.
+- **Risorse e azioni**: slot, usi dei privilegi, incantesimi e attacchi che puoi usare
+  nel turno, tutti in un riquadro. Toccandone uno vai alla sua voce nella scheda.
+- **Comoda da usare**: cerca nella scheda per nome e bloccala per non modificarla per
+  sbaglio.
 - **Livelli**: sali o scendi di livello con un riepilogo di cosa cambia. Supporta anche
   il multiclasse.
 - **Note di gioco**: appunti, diario delle sessioni, immagini, tabelle e file audio.
+- **Manuali e PDF**: carica manuali, regole della casa o mappe e sfogliali al tavolo.
 - **Elenchi personali**: incantesimi e condizioni che aggiungi tu, da usare in tutti i
   personaggi.
 - **Finestra mobile** (computer, Chrome o Edge): una scheda compatta che resta sopra le
@@ -46,12 +85,46 @@ I dadi si tirano veri: l'app tiene la scheda in ordine e sempre a portata di man
 Dopo la prima apertura funziona anche offline. Gli aggiornamenti arrivano da soli
 la volta successiva che la apri con internet.
 
+## Installala come un'app
+
+Apri il [link](https://leofari6.github.io/gdr-schede/), poi:
+
+- **iPhone / iPad (Safari)**: Condividi → *Aggiungi alla schermata Home*.
+- **Android (Chrome)**: menu ⋮ → *Installa app* (o *Aggiungi a schermata Home*).
+- **Computer (Chrome o Edge)**: l'icona di installazione a destra della barra degli indirizzi.
+
 ## I tuoi dati
 
 Personaggi, immagini e audio restano **solo sul tuo dispositivo**, salvati nel browser:
 non vengono inviati da nessuna parte. Per passarli su un altro dispositivo o tenerne
 una copia, usa **Esporta** (o il backup completo nelle impostazioni della home) e poi
 **Importa** sull'altro dispositivo.
+
+## Avviarla in locale
+
+È un sito statico in JavaScript semplice: niente compilazione, niente dipendenze.
+
+```bash
+npm start   # apre la cartella su http://localhost:8080
+npm test    # lancia i test (Node 20 o successivo)
+```
+
+## Contribuire
+
+Idee, segnalazioni e pull request sono benvenute: apri una
+[issue](https://github.com/LeoFari6/gdr-schede/issues) e racconta cosa è successo o
+cosa ti piacerebbe. Se segnali un errore, indica scheda, dispositivo e browser.
+
+## Crediti
+
+Le icone delle condizioni e delle tab vengono da [game-icons.net](https://game-icons.net)
+(di Lorc, Delapouite, Skoll, Willdabeast e altri), con licenza
+[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/deed.it). Sono state trasformate
+in sagome trasparenti e ricolorate. L'elenco completo è in
+[icons/condizioni/CREDITI](icons/condizioni/CREDITI) e nell'app (impostazioni della home → Crediti).
+
+I PDF si leggono con [PDF.js](https://mozilla.github.io/pdf.js/) di Mozilla
+(licenza Apache 2.0, vedi [vendor/pdfjs](vendor/pdfjs)).
 
 ## Note legali
 

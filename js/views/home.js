@@ -22,13 +22,13 @@ export function renderHome(root) {
   // l'ordine è quello delle schede incluse: D&D 5e, D&D 5.5, Cyberpunk RED
 
   const header = h('header', { class: 'topbar' },
-    h('div', { class: 'brand' }, h('img', { class: 'brand-logo', src: 'icons/logo.png', alt: '' }), h('h1', {}, t('Schede GdR'))),
+    h('div', { class: 'brand' }, h('img', { class: 'brand-logo', src: 'icons/logo.png', alt: '' }), h('h1', {}, t('RPG Sheets'))),
     h('div', { class: 'topbar-actions' },
       // impostazioni generali (lingua, tema…), elenchi di ogni scheda, importa ed esporta del backup
       h('button', { type: 'button', class: 'btn ghost sq', title: t('Impostazioni'), 'aria-label': t('Impostazioni'), onclick: async () => {
         await openGeneralSettings({ lists: builtins.map(listGroup).filter(Boolean), files: [
           { ico: 'upload', label: t('Importa personaggio o backup (.json)'), fn: () => importFile(root), now: true },
-          { ico: 'download', label: t('Esporta backup completo'), fn: async () => { download(`schede-gdr-backup-${new Date().toISOString().slice(0, 10)}.json`, await withImages(store.exportAll())); toast(t('Backup esportato')); } },
+          { ico: 'download', label: t('Esporta backup completo'), fn: async () => { download(`rpg-sheets-backup-${new Date().toISOString().slice(0, 10)}.json`, await withImages(store.exportAll())); toast(t('Backup esportato')); } },
         ] });
         rerender(root);
       } }, icon('gear'))));

@@ -24,7 +24,7 @@ function route() {
   root.replaceChildren();
   document.querySelectorAll('dialog, .suggest, .viewer, .emoji-pop, .conc-alert').forEach((d) => d.remove());
   document.dispatchEvent(new CustomEvent('gdr-audio-play', { detail: null })); // cambiando pagina si ferma l'audio
-  document.title = t('Schede GdR');
+  document.title = t('RPG Sheets');
   applyAccent(document.documentElement, null);
   applyBackground(document, null); // lo sfondo è del personaggio: la scheda lo rimette
   window.scrollTo(0, 0);

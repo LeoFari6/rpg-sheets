@@ -2,7 +2,7 @@
   <img src="icons/logo.png" width="96" alt="">
 </p>
 
-<h1 align="center">Schede GdR</h1>
+<h1 align="center">RPG Sheets</h1>
 
 <p align="center">
   <a href="README.md">English</a> · <b>Italiano</b>
@@ -14,9 +14,9 @@
 </p>
 
 <p align="center">
-  <a href="https://leofari6.github.io/gdr-schede/"><b>▶ Provala subito</b></a>
+  <a href="https://leofari6.github.io/rpg-sheets/"><b>▶ Provala subito</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/LeoFari6/gdr-schede/issues">Segnala un problema o proponi un'idea</a>
+  <a href="https://github.com/LeoFari6/rpg-sheets/issues">Segnala un problema o proponi un'idea</a>
 </p>
 
 <p align="center">
@@ -87,7 +87,7 @@ la volta successiva che la apri con internet.
 
 ## Installala come un'app
 
-Apri il [link](https://leofari6.github.io/gdr-schede/), poi:
+Apri il [link](https://leofari6.github.io/rpg-sheets/), poi:
 
 - **iPhone / iPad (Safari)**: Condividi → *Aggiungi alla schermata Home*.
 - **Android (Chrome)**: menu ⋮ → *Installa app* (o *Aggiungi a schermata Home*).
@@ -112,7 +112,7 @@ npm test    # lancia i test (Node 20 o successivo)
 ## Contribuire
 
 Idee, segnalazioni e pull request sono benvenute: apri una
-[issue](https://github.com/LeoFari6/gdr-schede/issues) e racconta cosa è successo o
+[issue](https://github.com/LeoFari6/rpg-sheets/issues) e racconta cosa è successo o
 cosa ti piacerebbe. Se segnali un errore, indica scheda, dispositivo e browser.
 
 ## Crediti

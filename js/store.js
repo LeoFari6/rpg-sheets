@@ -148,7 +148,7 @@ export const store = {
   /** Importa un personaggio o un backup. Eventuali modelli contenuti nei file vengono ignorati. */
   importData(data) {
     if (!data || typeof data !== 'object') throw new Error(t('File non valido'));
-    if (data.format !== FORMAT) throw new Error(t('Questo file non è stato esportato da Schede GdR'));
+    if (data.format !== FORMAT) throw new Error(t('Questo file non è stato esportato da RPG Sheets'));
     if (data.type === 'system') throw new Error(t('Questo file contiene un modello di scheda: si possono importare solo personaggi e backup.'));
 
     const report = { characters: 0, warnings: [] };

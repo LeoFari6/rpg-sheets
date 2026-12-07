@@ -200,7 +200,7 @@ export function renderCharacter(root, id) {
   };
   const nameInput = h('input', {
     class: 'title-input', value: c.name, 'aria-label': t('Nome del personaggio'),
-    oninput: (e) => { store.updateCharacter(c.id, { name: e.target.value }); document.title = `${e.target.value} · ${t('Schede GdR')}`; fitName(); },
+    oninput: (e) => { store.updateCharacter(c.id, { name: e.target.value }); document.title = `${e.target.value} · ${t('RPG Sheets')}`; fitName(); },
     // nome lasciato vuoto: torna "Senza nome"
     onblur: (e) => { if (!e.target.value.trim()) { e.target.value = t('Senza nome'); store.updateCharacter(c.id, { name: e.target.value }); fitName(); } },
     onkeydown: (e) => { if (e.key === 'Enter') e.target.blur(); },
@@ -216,7 +216,7 @@ export function renderCharacter(root, id) {
     portrait.replaceChildren(...(src ? [h('img', { src, alt: '' })] : []));
   };
   drawPortrait();
-  document.title = `${c.name} · ${t('Schede GdR')}`;
+  document.title = `${c.name} · ${t('RPG Sheets')}`;
 
   printTarget = { sys, id: c.id };
 
@@ -423,7 +423,7 @@ export function renderCharacter(root, id) {
   const mountPip = (win) => {
     const doc = win.document;
     const cur = store.character(c.id) || c;
-    doc.title = `${cur.name} · ${t('Schede GdR')}`;
+    doc.title = `${cur.name} · ${t('RPG Sheets')}`;
     doc.documentElement.dataset.theme = document.documentElement.dataset.theme;
     doc.documentElement.lang = document.documentElement.lang;
     applyAccent(doc.documentElement, cur.options?.accent);

@@ -2,7 +2,7 @@
   <img src="icons/logo.png" width="96" alt="">
 </p>
 
-<h1 align="center">Schede GdR</h1>
+<h1 align="center">RPG Sheets</h1>
 
 <p align="center">
   <b>English</b> · <a href="README.it.md">Italiano</a>
@@ -14,9 +14,9 @@
 </p>
 
 <p align="center">
-  <a href="https://leofari6.github.io/gdr-schede/"><b>▶ Try it now</b></a>
+  <a href="https://leofari6.github.io/rpg-sheets/"><b>▶ Try it now</b></a>
   &nbsp;·&nbsp;
-  <a href="https://github.com/LeoFari6/gdr-schede/issues">Report a problem or suggest an idea</a>
+  <a href="https://github.com/LeoFari6/rpg-sheets/issues">Report a problem or suggest an idea</a>
 </p>
 
 <p align="center">
@@ -84,7 +84,7 @@ you open it with an internet connection.
 
 ## Install it as an app
 
-Open the [link](https://leofari6.github.io/gdr-schede/), then:
+Open the [link](https://leofari6.github.io/rpg-sheets/), then:
 
 - **iPhone / iPad (Safari)**: Share → *Add to Home Screen*.
 - **Android (Chrome)**: menu ⋮ → *Install app* (or *Add to Home screen*).
@@ -109,7 +109,7 @@ npm test    # runs the tests (Node 20 or later)
 ## Contributing
 
 Ideas, bug reports and pull requests are welcome: open an
-[issue](https://github.com/LeoFari6/gdr-schede/issues) describing what happened or
+[issue](https://github.com/LeoFari6/rpg-sheets/issues) describing what happened or
 what you would like. When reporting a bug, say which sheet, device and browser you
 were using.
 

@@ -57,7 +57,7 @@ export async function renderPdf(root, id, back = '') {
   const backHref = `#/${back}`;
   const info = await getPdf(id).catch(() => null);
   if (!info) { toast(t('PDF non trovato'), 'error'); location.hash = backHref; return; }
-  document.title = `${info.name} · ${t('Schede GdR')}`;
+  document.title = `${info.name} · ${t('RPG Sheets')}`;
 
   let doc = null;
   let page = Math.max(1, info.page || 1);

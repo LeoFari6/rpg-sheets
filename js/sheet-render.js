@@ -1917,7 +1917,7 @@ const FIELD_RENDERERS = {
           rebuild();
         },
       };
-      spellBtn = h('div', { class: 'list-tools' }, h('button', { type: 'button', class: 'btn small ghost', onclick: async () => { await openSpellList(ctx.system.id, { pick }); setText(); } }, icon('book'), text));
+      spellBtn = h('div', { class: 'list-tools' }, h('button', { type: 'button', class: 'btn small ghost', onclick: async () => { await openSpellList(ctx.system.id, { pick }); setText(); } }, conditionIcon('libri'), text));
     }
     wrap.append(h('div', { class: 'stack' }, f.label ? label(f) : null, spellBtn, body));
   },

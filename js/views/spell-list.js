@@ -3,7 +3,7 @@
 import { h, icon, btn, modal, toast, confirmDialog, pickFile, download } from '../ui.js';
 import { autoGrow } from '../richtext.js';
 import { t } from '../i18n.js';
-import { sheetName } from '../conditions.js';
+import { sheetName, conditionIcon } from '../conditions.js';
 import { libraryFrame, libraryRow, normText } from '../library.js';
 import {
   loadSpells, saveSpells, clearSpells, spellsFromCSV, spellsToCSV, mergeSpells, sortSpells, blankSpell, SCHOOLS_IT,
@@ -40,7 +40,7 @@ export async function openSpellList(sysId, { pick = null } = {}) {
     if (pick) inSheetNote.textContent = t('{n} nella scheda', { n: list.filter((s) => pick.has(s)).length });
     if (!list.length) {
       rowsBox.replaceChildren(h('div', { class: 'lib-empty' },
-        h('span', { class: 'lib-empty-ico' }, icon('book')),
+        h('span', { class: 'lib-empty-ico' }, conditionIcon('libri')),
         h('strong', {}, t('L\'elenco è vuoto')),
         h('p', {}, t('Importa un file CSV o aggiungi gli incantesimi a mano: poi, scrivendo il nome nella scheda, la riga si compila da sola.'))));
       return;

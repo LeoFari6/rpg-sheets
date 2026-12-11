@@ -142,7 +142,7 @@ export function statusBar({ values, set, spells = () => [], effects = () => fals
     };
     frame.foot.append(
       btn(t('Nuova condizione'), async () => { const c = await editCondition(null, sysId); if (c && c !== 'deleted') { toggleCond(c.id, true); draw(); } }, { iconName: 'plus', cls: 'small primary' }),
-      btn(t('Elenco condizioni'), async () => { await openConditionList(sysId); draw(); }, { iconName: 'list', cls: 'small ghost' }));
+      btn(t('Elenco condizioni'), async () => { await openConditionList(sysId); draw(); }, { iconName: () => conditionIcon('elenco'), cls: 'small ghost' }));
     draw();
     const open = modal({ cls: 'lib-modal', wide: true, outside: true, body: frame.body, actions: [{ label: 'ok', value: true, cls: 'primary sys-hidden' }] });
     frame.input.blur(); // la tastiera si apre solo se tocchi la ricerca

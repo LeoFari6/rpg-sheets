@@ -223,6 +223,10 @@ input[type="checkbox"] { width: 1.1rem; height: 1.1rem; accent-color: var(--acce
 .menu.open .menu-list { display: block; animation: pop .14s var(--ease); }
 .menu-item { display: flex; align-items: center; gap: .65rem; width: 100%; padding: .55rem .65rem; border: 0; border-radius: 7px; background: none; color: var(--ink); font: inherit; font-size: .9rem; text-align: left; cursor: pointer; }
 .menu-item .icon { color: var(--ink-3); }
+.menu-item .cond-ico { width: 1.1em; height: 1.1em; color: var(--ink-3); }
+.pip-btn .cond-ico { width: 1.2rem; height: 1.2rem; }
+.search-btn .cond-ico { width: 1.4rem; height: 1.4rem; }
+.pip-find .cond-ico { width: 1.3rem; height: 1.3rem; }
 .menu-item:hover { background: var(--bg-2); }
 .menu-item.danger, .menu-item.danger .icon { color: var(--ko); }
 @keyframes pop { from { opacity: 0; transform: translateY(-4px); } }
@@ -1330,6 +1334,7 @@ dialog.modal h2 { font-size: 1.1rem; margin-bottom: .9rem; }
 /* riepilogo dei riposi: icona sole / luna al posto del numero */
 .rest-ico { width: 4.4rem; height: 4.4rem; border-radius: 50%; display: grid; place-items: center; animation: lvl-pop .6s cubic-bezier(.2, 1.6, .4, 1) both; }
 .rest-ico .icon { width: 2rem; height: 2rem; }
+.rest-ico .cond-ico { width: 2.1rem; height: 2.1rem; }
 .rest-breve .rest-ico { background: color-mix(in srgb, var(--brass) 18%, transparent); color: var(--brass); box-shadow: 0 0 0 .4rem color-mix(in srgb, var(--brass) 8%, transparent); }
 .rest-lungo .rest-ico { background: var(--accent-soft); color: var(--accent); box-shadow: 0 0 0 .4rem color-mix(in srgb, var(--accent) 8%, transparent); }
 .rest .lvl-title { margin-top: .8rem; }
@@ -1498,6 +1503,7 @@ input[type="checkbox"].switch:checked { background: var(--accent); }
 .set-chipbtn { display: inline-flex; align-items: center; gap: .35rem; min-height: 1.85rem; padding: .2rem .65rem; border: 1px solid var(--line-2); border-radius: 999px; background: var(--bg-2); color: var(--ink); font: inherit; font-size: .78rem; font-weight: 550; cursor: pointer; transition: border-color .15s, background .15s; }
 .set-chipbtn:hover { border-color: var(--accent); }
 .set-chipbtn .icon { width: .95rem; height: .95rem; color: var(--ink-3); }
+.set-chipbtn .cond-ico { width: 1em; height: 1em; color: var(--ink-3); }
 @media (max-width: 520px) {
   .set-group { flex-direction: column; align-items: stretch; gap: .4rem; }
   .set-group-btns .set-chipbtn { flex: none; }
@@ -1785,6 +1791,7 @@ dialog.modal.lib-modal .modal-actions { display: none; }
 .lib-empty-ico .icon { width: 1.4rem; height: 1.4rem; }
 .lib-empty-ico .cond-ico { width: 1.6rem; height: 1.6rem; }
 .lib-go .cond-ico { width: 1.05rem; height: 1.05rem; }
+.list-tools .btn .cond-ico { width: 1.2rem; height: 1.2rem; }
 .lib-foot { display: flex; flex-wrap: wrap; align-items: center; gap: .4rem; padding: .7rem 1rem .8rem; border-top: 1px solid var(--line); }
 .lib-sp { flex: 1; }
 .lib-note { flex-basis: 100%; margin: .2rem 0 0; color: var(--ink-3); font-size: .74rem; }

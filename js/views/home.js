@@ -103,10 +103,10 @@ function pdfSection(root) {
 function sheetMenu(s) {
   const out = [];
   if (allFields(s).some((f) => (f.columns || []).some((c) => c.lookup?.source === 'incantesimi'))) {
-    out.push({ label: t('Elenco incantesimi'), short: t('Incantesimi'), icon: 'book', onClick: () => openSpellList(s.id) });
+    out.push({ label: t('Elenco incantesimi'), short: t('Incantesimi'), icon: () => conditionIcon('libri'), onClick: () => openSpellList(s.id) });
   }
   // condizioni (anche personalizzate) da scegliere nei personaggi
-  if (s.status) out.push({ label: t('Elenco condizioni'), short: t('Condizioni'), icon: 'list', onClick: () => openConditionList(s.id) });
+  if (s.status) out.push({ label: t('Elenco condizioni'), short: t('Condizioni'), icon: () => conditionIcon('elenco'), onClick: () => openConditionList(s.id) });
   return out;
 }
 

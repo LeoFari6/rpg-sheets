@@ -94,7 +94,7 @@ export const icon = (name) => {
 
 export function btn(label, onClick, { cls = '', iconName, title, type = 'button' } = {}) {
   return h('button', { type, class: `btn ${cls}`.trim(), onclick: onClick, title: title || (iconName && !label ? undefined : null), 'aria-label': title || null },
-    iconName ? icon(iconName) : null, label ? h('span', {}, label) : null);
+    typeof iconName === 'function' ? iconName() : iconName ? icon(iconName) : null, label ? h('span', {}, label) : null);
 }
 
 // ---- documento attivo -------------------------------------------------------------
@@ -175,14 +175,14 @@ export function pickFile(accept = '.json,application/json,.txt,text/plain') { //
   });
 }
 
-/** Menu a tendina semplice. items: [{label, icon, onClick, danger}] */
+/** Menu a tendina semplice. items: [{label, icon, onClick, danger}]; icon: nome o funzione che crea l'icona */
 export function menuButton(items, { title = t('Altro'), iconName = 'more', label = '' } = {}) {
   const wrap = h('div', { class: 'menu' });
   const list = h('div', { class: 'menu-list', role: 'menu' },
     items.filter(Boolean).map((it) => h('button', {
       type: 'button', role: 'menuitem', class: `menu-item${it.danger ? ' danger' : ''}`,
       onclick: () => { wrap.classList.remove('open'); it.onClick(); },
-    }, it.icon ? icon(it.icon) : null, it.label)));
+    }, typeof it.icon === 'function' ? it.icon() : it.icon ? icon(it.icon) : null, it.label)));
   const trigger = btn(label, (e) => {
     e.stopPropagation();
     wrap.ownerDocument.querySelectorAll('.menu.open').forEach((m) => m !== wrap && m.classList.remove('open'));

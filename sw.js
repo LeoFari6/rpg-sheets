@@ -1,7 +1,7 @@
 // Service worker: rende l'app utilizzabile offline.
 // Strategia "network first" per avere sempre l'ultima versione quando c'è
 // connessione, con ripiego sulla cache quando si è offline.
-const CACHE = 'gdr-schede-v354';
+const CACHE = 'gdr-schede-v367';
 const ASSETS = [
   './', './manifest.webmanifest', './css/style.css',
   './js/app.js', './js/ui.js', './js/store.js', './js/theme.js', './js/formula.js',
@@ -13,7 +13,7 @@ const ASSETS = [
   './icons/condizioni/accecato.png', './icons/condizioni/affascinato.png', './icons/condizioni/afferrato.png', './icons/condizioni/assordato.png',
   './icons/condizioni/avvelenato.png', './icons/condizioni/incapacitato.png', './icons/condizioni/invisibile.png', './icons/condizioni/paralizzato.png',
   './icons/condizioni/pietrificato.png', './icons/condizioni/prono.png', './icons/condizioni/spaventato.png', './icons/condizioni/stordito.png',
-  './icons/condizioni/privo_di_sensi.png', './icons/condizioni/trattenuto.png', './icons/condizioni/concentrazione.png', './icons/condizioni/indebolimento.png', './icons/condizioni/effetto.png', './icons/condizioni/clessidra.png', './icons/condizioni/infinito.png', './icons/condizioni/pergamena.png', './icons/condizioni/ispirazione.png', './icons/condizioni/azione.png', './icons/condizioni/privilegio.png', './icons/condizioni/forma.png', './icons/condizioni/compagno.png', './icons/condizioni/drago.png', './icons/condizioni/teschio.png', './icons/condizioni/drone.png', './icons/condizioni/zaino.png', './icons/condizioni/libro.png', './icons/condizioni/note.png', './icons/condizioni/cyberocchio.png', './icons/condizioni/processore.png', './icons/condizioni/cybercuore.png', './icons/condizioni/d4.png', './icons/condizioni/d6.png', './icons/condizioni/d8.png', './icons/condizioni/d10.png', './icons/condizioni/d12.png', './icons/condizioni/d20.png', './icons/condizioni/medicine.png',
+  './icons/condizioni/privo_di_sensi.png', './icons/condizioni/trattenuto.png', './icons/condizioni/concentrazione.png', './icons/condizioni/indebolimento.png', './icons/condizioni/effetto.png', './icons/condizioni/clessidra.png', './icons/condizioni/infinito.png', './icons/condizioni/pergamena.png', './icons/condizioni/ispirazione.png', './icons/condizioni/azione.png', './icons/condizioni/privilegio.png', './icons/condizioni/forma.png', './icons/condizioni/compagno.png', './icons/condizioni/drago.png', './icons/condizioni/teschio.png', './icons/condizioni/drone.png', './icons/condizioni/zaino.png', './icons/condizioni/libro.png', './icons/condizioni/note.png', './icons/condizioni/libri.png', './icons/condizioni/elenco.png', './icons/condizioni/luna.png', './icons/condizioni/alba.png', './icons/condizioni/tavolozza.png', './icons/condizioni/finestra.png', './icons/condizioni/lente.png', './icons/condizioni/cyberocchio.png', './icons/condizioni/processore.png', './icons/condizioni/cybercuore.png', './icons/condizioni/d4.png', './icons/condizioni/d6.png', './icons/condizioni/d8.png', './icons/condizioni/d10.png', './icons/condizioni/d12.png', './icons/condizioni/d20.png', './icons/condizioni/medicine.png',
   './backgrounds/notte.svg', './backgrounds/neon.svg',
   './backgrounds/foresta.svg', './backgrounds/sotterraneo.svg', './backgrounds/tramonto.svg',
   './backgrounds/aurora.svg', './backgrounds/dune.svg',

@@ -255,7 +255,7 @@ export async function openGeneralSettings({ files = [], lists = [] } = {}) {
     // un blocco per edizione: nome, cosa contiene e i pulsanti dei suoi elenchi
     ...lists.map((g) => h('div', { class: 'set-group' },
       h('div', { class: 'set-group-head' }, h('strong', {}, g.name), g.info ? h('small', {}, g.info) : null),
-      h('div', { class: 'set-group-btns' }, g.items.map((it) => h('button', { type: 'button', class: 'set-chipbtn', onclick: () => later(it.fn) }, icon(it.ico), h('span', {}, it.label)))))),
+      h('div', { class: 'set-group-btns' }, g.items.map((it) => h('button', { type: 'button', class: 'set-chipbtn', onclick: () => later(it.fn) }, typeof it.ico === 'function' ? it.ico() : icon(it.ico), h('span', {}, it.label)))))),
     files.length ? h('h3', { class: 'set-h' }, t('File e backup')) : '',
     files.length ? h('div', { class: 'set-acts' }, files.map((a) => actionButton(later, a.ico, a.label, a.fn, a.now))) : '',
     // spazio usato in questo browser e cosa si può liberare
@@ -263,7 +263,7 @@ export async function openGeneralSettings({ files = [], lists = [] } = {}) {
     // autori del materiale preso da altri (la licenza chiede di citarli)
     hasCredits() ? h('h3', { class: 'set-h' }, t('Crediti')) : '',
     hasCredits() ? h('div', { class: 'set-acts' }, h('button', { type: 'button', class: 'set-act', onclick: () => openCredits() },
-      icon('book'), h('span', {}, t('Icone delle condizioni')), h('small', {}, t('Autori delle icone e licenze')))) : '',
+      h('span', {}, t('Icone delle condizioni')), h('small', {}, t('Autori delle icone e licenze')))) : '',
     h('p', { class: 'muted small set-note' }, t('Le opzioni di ogni personaggio (seconda classe, effetti a tempo…) sono nelle impostazioni della sua scheda.')));
   await modal({ title: t('Impostazioni'), body, outside: true, cls: 'settings', actions: SETTINGS_ACTIONS() });
   if (saveGeneral(draft)) return; // lingua cambiata: la pagina si ricarica

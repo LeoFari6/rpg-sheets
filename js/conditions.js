@@ -48,7 +48,7 @@ export const CONDITIONS_2024 = CONDITIONS.map(([id, name, effect]) => [id, name,
 // Icone delle condizioni del manuale (e di concentrazione e indebolimento): in icons/condizioni/<id>.png,
 // disegni neri su fondo trasparente usati come maschera, così prendono il colore del tema.
 const COND_ICONS = new Set(['accecato', 'affascinato', 'afferrato', 'assordato', 'avvelenato', 'incapacitato', 'invisibile', 'paralizzato',
-  'pietrificato', 'prono', 'spaventato', 'stordito', 'privo_di_sensi', 'trattenuto', 'concentrazione', 'indebolimento', 'effetto', 'clessidra', 'infinito', 'pergamena', 'ispirazione', 'azione', 'privilegio', 'forma', 'compagno', 'drago', 'teschio', 'drone', 'zaino', 'libro', 'note', 'cyberocchio', 'processore', 'cybercuore', 'd4', 'd6', 'd8', 'd10', 'd12', 'd20', 'medicine']);
+  'pietrificato', 'prono', 'spaventato', 'stordito', 'privo_di_sensi', 'trattenuto', 'concentrazione', 'indebolimento', 'effetto', 'clessidra', 'infinito', 'pergamena', 'ispirazione', 'azione', 'privilegio', 'forma', 'compagno', 'drago', 'teschio', 'drone', 'zaino', 'libro', 'note', 'cyberocchio', 'processore', 'cybercuore', 'd4', 'd6', 'd8', 'd10', 'd12', 'd20', 'medicine', 'libri', 'elenco', 'luna', 'alba', 'tavolozza', 'finestra', 'lente']);
 export const hasConditionIcon = (id) => COND_ICONS.has(id);
 
 // Ogni disegno si legge una volta e si tiene come dato (data URL): la finestra mobile non riesce

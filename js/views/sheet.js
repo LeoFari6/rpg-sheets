@@ -12,7 +12,7 @@ import { withImages } from '../images.js';
 import { openImageViewer } from '../richtext.js';
 import { t, tValues } from '../i18n.js';
 import { statusBar, concentrationCheck, closeConcentrationCheck } from '../status.js';
-import { openConditionList } from '../conditions.js';
+import { openConditionList, conditionIcon } from '../conditions.js';
 import { runLevelUp, runLevelDown } from '../levelup.js';
 import { showRestRecap, askHitDice } from '../rest.js';
 import { effectList, afterRest } from '../effects.js';
@@ -442,7 +442,7 @@ export function renderCharacter(root, id) {
     const bar = h('div', { class: 'pip-bar' }, pipStatus?.el || h('span', { class: 'pip-bar-sp' }));
     const pipRoot = h('div', { class: `pip-root${locked ? ' locked' : ''}` }, bar, compact.el);
     // Cerca: pulsante tondo fisso in basso a destra, resta lì cambiando tab e scorrendo
-    const find = h('button', { type: 'button', class: 'pip-find', title: t('Cerca nella scheda'), 'aria-label': t('Cerca nella scheda'), onclick: () => openSheetSearch(compact.el) }, icon('search'));
+    const find = h('button', { type: 'button', class: 'pip-find', title: t('Cerca nella scheda'), 'aria-label': t('Cerca nella scheda'), onclick: () => openSheetSearch(compact.el) }, conditionIcon('lente'));
     doc.body.replaceChildren(pipRoot, find);
     compact.refresh(); // ora che è nella finestra mobile: misure giuste subito (es. numeri degli effetti)
     if (locked) guardLock(pipRoot);
@@ -617,21 +617,21 @@ export function renderCharacter(root, id) {
     h('div', { class: 'topbar-actions' },
       locked ? h('button', { type: 'button', class: 'btn ghost sq lock-btn', title: t('Scheda bloccata: tocca per sbloccarla'), 'aria-label': t('Sblocca la scheda'), onclick: toggleLock }, icon('lock')) : null,
       h('button', { type: 'button', class: 'btn ghost sq undo-btn', title: t('Annulla l\'ultima modifica'), 'aria-label': t('Annulla l\'ultima modifica'), disabled: !us.stack.length, onclick: undo }, icon('undo')),
-      h('button', { type: 'button', class: 'btn ghost sq', title: t('Cerca nella scheda'), 'aria-label': t('Cerca nella scheda'), onclick: () => openSheetSearch(sheet.el) }, icon('search')),
-      pipSupported() ? h('button', { type: 'button', class: 'btn ghost sq pip-btn', title: t('Finestra mobile: la scheda resta sopra le altre finestre'), 'aria-label': t('Finestra mobile'), onclick: openPip }, icon('pip')) : null,
+      h('button', { type: 'button', class: 'btn ghost sq search-btn', title: t('Cerca nella scheda'), 'aria-label': t('Cerca nella scheda'), onclick: () => openSheetSearch(sheet.el) }, conditionIcon('lente')),
+      pipSupported() ? h('button', { type: 'button', class: 'btn ghost sq pip-btn', title: t('Finestra mobile: la scheda resta sopra le altre finestre'), 'aria-label': t('Finestra mobile'), onclick: openPip }, conditionIcon('finestra')) : null,
       menuButton([
         sys.levelUp ? { label: t('Sali di livello'), icon: 'up', onClick: async () => {
           const r = await batch(t('Sali di livello'), () => runLevelUp(sys, store.character(c.id).values, apply, redraw));
           if (r?.homebrew) toast(t('Livello {n} (+{pf} PF massimi). Classe personalizzata: il resto aggiornalo a mano.', { n: r.level, pf: r.hp }), 'ok', 4500);
         } } : null,
         sys.levelUp ? { label: t('Scendi di livello'), icon: 'down', onClick: () => batch(t('Scendi di livello'), () => runLevelDown(sys, store.character(c.id).values, apply, redraw)) } : null,
-        canRest ? { label: t('Riposo breve'), icon: 'sun', onClick: () => rest('breve') } : null,
-        canRest ? { label: t('Riposo lungo'), icon: 'moon', onClick: () => rest('lungo') } : null,
-        usesSpellList ? { label: t('Elenco incantesimi'), icon: 'book', onClick: () => openSpellList(sys.id) } : null,
-        sys.status ? { label: t('Elenco condizioni'), icon: 'list', onClick: async () => { await openConditionList(sys.id); updateStatus(); } } : null,
+        canRest ? { label: t('Riposo breve'), icon: () => conditionIcon('alba'), onClick: () => rest('breve') } : null,
+        canRest ? { label: t('Riposo lungo'), icon: () => conditionIcon('luna'), onClick: () => rest('lungo') } : null,
+        usesSpellList ? { label: t('Elenco incantesimi'), icon: () => conditionIcon('libri'), onClick: () => openSpellList(sys.id) } : null,
+        sys.status ? { label: t('Elenco condizioni'), icon: () => conditionIcon('elenco'), onClick: async () => { await openConditionList(sys.id); updateStatus(); } } : null,
         { label: t('Manuali e PDF'), icon: 'file', onClick: () => openPdfPicker(pdfBack) },
         { label: locked ? t('Sblocca la scheda') : t('Blocca la scheda'), icon: locked ? 'unlock' : 'lock', onClick: toggleLock },
-        { label: t('Colore della scheda'), icon: 'palette', onClick: chooseColor },
+        { label: t('Colore della scheda'), icon: () => conditionIcon('tavolozza'), onClick: chooseColor },
         { label: t('Impostazioni'), icon: 'gear', onClick: openSettings },
         { label: t('Invia personaggio'), icon: 'share', onClick: send },
         { label: t('Elimina'), icon: 'trash', danger: true, onClick: async () => {

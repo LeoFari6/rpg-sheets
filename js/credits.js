@@ -8,6 +8,8 @@ import { CONDITIONS, conditionIcon } from './conditions.js';
 const LICENSES = {
   'CC BY 3.0': 'https://creativecommons.org/licenses/by/3.0/deed.it',
   'CC0': 'https://creativecommons.org/publicdomain/zero/1.0/deed.it',
+  MIT: 'https://github.com/tabler/tabler-icons/blob/main/LICENSE',
+  'Apache 2.0': 'https://www.apache.org/licenses/LICENSE-2.0',
 };
 
 /**
@@ -46,6 +48,13 @@ export const ICON_CREDITS = [
   { id: 'zaino', author: 'Lorc', source: 'https://game-icons.net/1x1/lorc/knapsack.html', license: 'CC BY 3.0' },
   { id: 'libro', author: 'Willdabeast', source: 'https://game-icons.net/1x1/willdabeast/white-book.html', license: 'CC BY 3.0' },
   { id: 'note', author: 'Delapouite', source: 'https://game-icons.net/1x1/delapouite/notebook.html', license: 'CC BY 3.0' },
+  { id: 'elenco', author: 'Delapouite', source: 'https://game-icons.net/1x1/delapouite/hamburger-menu.html', license: 'CC BY 3.0' },
+  { id: 'lente', author: 'Google (Material Symbols)', source: 'https://github.com/google/material-design-icons', license: 'Apache 2.0' },
+  { id: 'finestra', author: 'Tabler Icons', source: 'https://github.com/tabler/tabler-icons', license: 'MIT' },
+  { id: 'tavolozza', author: 'Delapouite', source: 'https://game-icons.net/1x1/delapouite/palette.html', license: 'CC BY 3.0' },
+  { id: 'alba', author: 'Lorc', source: 'https://game-icons.net/1x1/lorc/sunrise.html', license: 'CC BY 3.0' },
+  { id: 'luna', author: 'Lorc', source: 'https://game-icons.net/1x1/lorc/moon.html', license: 'CC BY 3.0' },
+  { id: 'libri', author: 'Delapouite', source: 'https://game-icons.net/1x1/delapouite/book-pile.html', license: 'CC BY 3.0' },
   { id: 'cyberocchio', author: 'Delapouite', source: 'https://game-icons.net/1x1/delapouite/cyber-eye.html', license: 'CC BY 3.0' },
   { id: 'processore', author: 'Lorc', source: 'https://game-icons.net/1x1/lorc/processor.html', license: 'CC BY 3.0' },
   { id: 'cybercuore', author: 'Lorc', source: 'https://game-icons.net/1x1/lorc/techno-heart.html', license: 'CC BY 3.0' },
@@ -59,7 +68,7 @@ export const ICON_CREDITS = [
 ];
 
 // nome della condizione per l'elenco (le icone che non sono di una condizione: effetti e impostazioni)
-const EXTRA = { concentrazione: 'Concentrazione', indebolimento: 'Indebolimento', effetto: 'Effetto', clessidra: 'Effetto a tempo', infinito: 'Effetto senza limite', pergamena: 'Incantesimi e slot separati nel multiclasse', ispirazione: 'Ispirazione', azione: 'Azioni disponibili', privilegio: 'Privilegi', forma: 'Forme selvatiche', compagno: 'Compagni ed evocazioni', drago: 'Schede di D&D', teschio: 'Cyberpunk RED', drone: 'Compagni e droni', zaino: 'Equipaggiamento', libro: 'Storia (D&D)', note: 'Note', cyberocchio: 'Equipaggiamento e cyberware', processore: 'Abilità', cybercuore: 'Storia (Cyberpunk RED)', d4: 'Icona degli effetti: d4', d6: 'Icona degli effetti: d6', d8: 'Icona degli effetti: d8', d10: 'Icona degli effetti: d10', d12: 'Icona degli effetti: d12', d20: 'Icona degli effetti: d20; Abilità (D&D, vista compatta)', medicine: 'Effetti (Cyberpunk RED)' };
+const EXTRA = { concentrazione: 'Concentrazione', indebolimento: 'Indebolimento', effetto: 'Effetto', clessidra: 'Effetto a tempo', infinito: 'Effetto senza limite', pergamena: 'Incantesimi e slot separati nel multiclasse', ispirazione: 'Ispirazione', azione: 'Azioni disponibili', privilegio: 'Privilegi', forma: 'Forme selvatiche', compagno: 'Compagni ed evocazioni', drago: 'Schede di D&D', teschio: 'Cyberpunk RED', drone: 'Compagni e droni', zaino: 'Equipaggiamento', libro: 'Storia (D&D)', note: 'Note', cyberocchio: 'Equipaggiamento e cyberware', processore: 'Abilità', cybercuore: 'Storia (Cyberpunk RED)', d4: 'Icona degli effetti: d4', d6: 'Icona degli effetti: d6', d8: 'Icona degli effetti: d8', d10: 'Icona degli effetti: d10', d12: 'Icona degli effetti: d12', d20: 'Icona degli effetti: d20; Abilità (D&D, vista compatta)', medicine: 'Effetti (Cyberpunk RED)', libri: 'Elenco incantesimi', elenco: 'Elenco condizioni', luna: 'Riposo lungo', alba: 'Riposo breve', tavolozza: 'Colore della scheda', finestra: 'Finestra mobile', lente: 'Cerca nella scheda' };
 const nameOf = (id) => t(CONDITIONS.find(([x]) => x === id)?.[1] || EXTRA[id] || id);
 
 const ext = (href, text) => h('a', { href, target: '_blank', rel: 'noopener noreferrer', class: 'rt-web' }, text);

@@ -1,10 +1,11 @@
 // Riepilogo di un riposo (breve o lungo): cosa è stato recuperato, con i valori prima e dopo.
 import { Engine, allFields, normalizeFeature, normalizeCounter, counterMax } from './engine.js';
 import { interpolate } from './formula.js';
-import { h, modal, icon, toast } from './ui.js';
+import { h, modal, toast } from './ui.js';
 import { t, tValues } from './i18n.js';
 import { effectList } from './effects.js';
 import { classCount } from './systems.js';
+import { conditionIcon } from './conditions.js';
 
 /**
  * Righe del riepilogo per le modifiche `changes` di applyRest (valori prima: `values`).
@@ -70,7 +71,7 @@ export function showRestRecap(system, values, changes, kind) {
   return modal({
     title: '',
     body: h('div', { class: `lvl rest rest-${kind}` },
-      h('div', { class: 'rest-ico' }, icon(kind === 'breve' ? 'sun' : 'moon')),
+      h('div', { class: 'rest-ico' }, conditionIcon(kind === 'breve' ? 'alba' : 'luna')),
       h('h2', { class: 'lvl-title' }, title),
       items.length
         ? [h('p', { class: 'lvl-sub' }, t('Ecco cosa hai recuperato')), h('ul', { class: 'lvl-list' }, rows)]

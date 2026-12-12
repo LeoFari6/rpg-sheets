@@ -234,10 +234,10 @@ export function statusBar({ values, set, spells = () => [], effects = () => fals
     }
     await editEff(e);
   };
-  const endTurn = () => {
+  const endRound = () => {
     const { left, ended } = passRounds(effectList(values()), 1);
     saveEffects(left);
-    toast(ended.length ? t('Finito: {nomi}', { nomi: ended.join(', ') }) : t('Fine turno: un round in meno'), ended.length ? 'ok' : undefined);
+    toast(ended.length ? t('Finito: {nomi}', { nomi: ended.join(', ') }) : t('Un round in meno'), ended.length ? 'ok' : undefined);
   };
 
   const update = () => {
@@ -277,7 +277,7 @@ export function statusBar({ values, set, spells = () => [], effects = () => fals
       h('button', { type: 'button', class: 'btn ghost small st-add', onclick: openConditions }, icon('plus'), h('span', {}, t('Condizione'))),
       conc || !useConc ? null : h('button', { type: 'button', class: 'btn ghost small st-add', onclick: startConcentration }, conditionIcon('concentrazione'), h('span', {}, t('Concentrazione'))),
       effects() ? h('button', { type: 'button', class: 'btn ghost small st-add', onclick: () => editEff(null) }, conditionIcon(system?.effects?.icon) || conditionIcon('effetto'), h('span', {}, t('Effetto'))) : null,
-      effs.some((e) => durationOf(e) === 'round') ? h('button', { type: 'button', class: 'btn small st-turn', title: t('Toglie un round a tutti gli effetti'), onclick: endTurn }, icon('next'), h('span', {}, t('Fine turno'))) : null,
+      effs.some((e) => durationOf(e) === 'round') ? h('button', { type: 'button', class: 'btn small st-turn', title: t('Toglie un round a tutti gli effetti'), onclick: endRound }, icon('next'), h('span', {}, t('Fine round'))) : null,
     ].filter(Boolean);
     if (!split) { el.replaceChildren(...chips, ...buttons); fade(); return; }
     const x = active.scrollLeft;

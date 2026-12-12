@@ -8,7 +8,7 @@
 import { h, icon, holdRepeat, modal, confirmDialog, pickFile, toast } from './ui.js';
 import { richText, replaceTable } from './richtext.js';
 import { setImageSize } from './images.js';
-import { editFeature, shieldIcon, usesControl } from './sheet-render.js';
+import { editFeature, shieldIcon, usesControl, tallyControl } from './sheet-render.js';
 import { compressImage, putImage, getImage, newImageId } from './images.js';
 import { cropImage } from './cropper.js';
 import { t as tr } from './i18n.js';
@@ -48,6 +48,8 @@ export function normalizeCompanion(c = {}, stats = []) {
         nome: String(v?.nome ?? '').trim() || tr('Senza nome'), testo: String(v?.testo ?? ''), aperto: !!v?.aperto,
         usi, usati: Math.max(0, Math.min(usi, int(v?.usati))), ricarica: usi ? String(v?.ricarica ?? '') : '',
         dado: usi && /^d(4|6|8|10|12|20)$/.test(v?.dado) ? v.dado : '',
+        // contatore senza massimo (al posto degli usi)
+        ...(!usi && v?.conta != null && v.conta !== '' ? { conta: Math.max(0, Math.min(MAX_VAL, int(v.conta))) } : {}),
       };
     }),
     aperto: c.aperto !== false,
@@ -185,10 +187,10 @@ const avatar = (c, cls = 'comp-avatar', ico = 'compagno') => (c.foto
 
 // una voce del compagno: stessa finestra dei privilegi (titolo e testo, con tabelle e immagini)
 async function editEntry(v, isNew) {
-  const r = await editFeature({ nome: v.nome, testo: v.testo, usi: v.usi || 0, usati: v.usati || 0, ricarica: v.ricarica || '', dado: v.dado || '', azione: '', contatori: [] },
+  const r = await editFeature({ nome: v.nome, testo: v.testo, usi: v.usi || 0, usati: v.usati || 0, ricarica: v.ricarica || '', dado: v.dado || '', azione: '', contatori: [], ...(v.conta != null ? { conta: v.conta } : {}) },
     { isNew, simple: true, uses: true, ph: { name: tr('es. Sensi, Linguaggi, Azioni'), text: tr('es. Scurovisione 18 m, Percezione passiva 13…') } });
   if (r === 'delete' || !r) return r;
-  return { nome: r.nome, testo: r.testo, usi: r.usi, usati: r.usati, ricarica: r.usi ? r.ricarica : '', dado: r.dado || '' };
+  return { nome: r.nome, testo: r.testo, usi: r.usi, usati: r.usati, ricarica: r.usi ? r.ricarica : '', dado: r.dado || '', conta: r.conta };
 }
 
 // testi della mini-scheda: compagni (normale) o forme selvatiche del druido (variant: 'forms')
@@ -340,6 +342,10 @@ export function renderCompanions(f, ctx, wrap) {
           max: v.usi, used: v.usati, recharge: v.ricarica, die: v.dado, label: v.nome,
           getUsed: () => list()[i]?.voci[k]?.usati ?? 0,
           onChange: (used) => changeEntry(k, (x) => { x.usati = used; }),
+        }) : v.conta != null ? tallyControl({
+          value: v.conta, label: v.nome,
+          getValue: () => list()[i]?.voci[k]?.conta ?? 0,
+          onChange: (n) => changeEntry(k, (x) => { x.conta = n; }),
         }) : null,
         ctx.print ? null : h('button', {
           type: 'button', class: 'btn ghost sq small feat-edit', title: tr('Modifica'), 'aria-label': tr('Modifica {nome}', { nome: v.nome }),

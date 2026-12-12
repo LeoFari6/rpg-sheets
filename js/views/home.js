@@ -7,6 +7,7 @@ import { t, tValues } from '../i18n.js';
 import { openSpellList } from './spell-list.js';
 import { classCount } from '../systems.js';
 import { openConditionList, loadCustomConditions, conditionIcon } from '../conditions.js';
+import { openTools } from '../tools.js';
 import { loadSpells } from '../spells.js';
 import { openGeneralSettings, askCharacterOptions, nameTitle } from '../settings.js';
 import { listPdfs, addPdf, updatePdf, deletePdf } from '../pdfs.js';
@@ -107,12 +108,13 @@ function sheetMenu(s) {
   }
   // condizioni (anche personalizzate) da scegliere nei personaggi
   if (s.status) out.push({ label: t('Elenco condizioni'), short: t('Condizioni'), icon: () => conditionIcon('elenco'), onClick: () => openConditionList(s.id) });
+  if (s.converter) out.push({ label: t('Strumenti'), tool: true, icon: () => conditionIcon('calcolatrice'), onClick: () => openTools({ sysId: s.id }) });
   return out;
 }
 
 // Blocco di una scheda nelle impostazioni: i suoi elenchi, con quanti elementi contengono.
 function listGroup(s) {
-  const items = sheetMenu(s);
+  const items = sheetMenu(s).filter((it) => !it.tool); // solo gli elenchi, non gli strumenti
   if (!items.length) return null;
   const spells = loadSpells(s.id)?.length || 0;
   const conds = s.status ? loadCustomConditions(s.id).length : 0;

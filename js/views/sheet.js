@@ -12,6 +12,7 @@ import { withImages } from '../images.js';
 import { openImageViewer } from '../richtext.js';
 import { t, tValues } from '../i18n.js';
 import { statusBar, concentrationCheck, closeConcentrationCheck } from '../status.js';
+import { openTools } from '../tools.js';
 import { openConditionList, conditionIcon } from '../conditions.js';
 import { runLevelUp, runLevelDown } from '../levelup.js';
 import { showRestRecap, askHitDice } from '../rest.js';
@@ -281,7 +282,8 @@ export function renderCharacter(root, id) {
   };
   // aggiorna la barra di stato (e la finestra mobile, se aperta)
   const others = () => { if (pip?.id === c.id) { pip.view?.sheet.refresh(); pip.view?.status?.update(); } };
-  const updateStatus = () => { status?.update(); others(); };
+  let statusPanel = null, fab = null; // pannello dello stato e pulsante fisso (più sotto)
+  const updateStatus = () => { status?.update(); statusPanel?.status.update(); syncFab(); others(); };
   const endConcentration = (msg) => { apply('_concentrazione', undefined); updateStatus(); if (msg) toast(msg); };
   const watchDamage = (key, before) => {
     if (!hpField || (key !== hpField.key && key !== hpField.temp)) return;
@@ -407,6 +409,62 @@ export function renderCharacter(root, id) {
     set: (key, v) => { apply(key, v); updateStatus(); if (key === '_effetti' || key === formField?.key) sheet.refresh(); },
   });
   const status = sys.status ? statusBar({ ...statusConfig(), split: true }) : null; // attivi sopra, pulsanti sotto
+
+  // ---- pulsante fisso in basso a destra: compare quando la barra di stato è uscita dallo schermo
+  // (scorrendo in giù). Apre un pannello con condizioni, effetti e concentrazione, da cambiare o aggiungere.
+  const fabCount = h('span', { class: 'st-fab-n', hidden: true });
+  fab = status ? h('button', {
+    type: 'button', class: 'st-fab', title: t('Stato del personaggio'), 'aria-label': t('Stato del personaggio'),
+    onclick: () => openStatusPanel(),
+  }, conditionIcon(sys.effects?.icon) || conditionIcon('effetto'), fabCount) : null;
+  function syncFab() {
+    if (!fab) return;
+    const n = status.el.querySelectorAll('.st-active .st-chip').length;
+    fabCount.textContent = String(n);
+    fabCount.hidden = !n;
+  }
+  function openStatusPanel() {
+    if (statusPanel) return;
+    const panelStatus = statusBar({ ...statusConfig(), split: true });
+    const empty = h('p', { class: 'st-panel-empty muted small' }, t(sys.status.noConcentration ? 'Nessuna condizione o effetto attivo.' : 'Nessuna condizione, effetto o concentrazione attiva.'));
+    const dlg = h('dialog', { class: 'st-panel', 'aria-label': t('Stato del personaggio') },
+      h('div', { class: 'st-panel-head' },
+        h('h2', {}, t('Stato del personaggio')),
+        h('button', { type: 'button', class: 'btn ghost sq small', title: t('Chiudi'), 'aria-label': t('Chiudi'), onclick: () => close() }, icon('x'))),
+      empty, panelStatus.el);
+    const sync = () => { empty.hidden = !!panelStatus.el.querySelector('.st-active .st-chip'); };
+    const update = panelStatus.update;
+    panelStatus.update = () => { update(); sync(); };
+    sync();
+    const close = () => {
+      if (!statusPanel) return;
+      statusPanel = null;
+      dlg.classList.remove('open');
+      // chiusura animata, poi via (senza animazioni: subito)
+      const done = () => { dlg.close(); dlg.remove(); fab?.focus({ preventScroll: true }); };
+      if (matchMedia('(prefers-reduced-motion: reduce)').matches) done(); else setTimeout(done, 220);
+    };
+    dlg.addEventListener('cancel', (e) => { e.preventDefault(); close(); }); // Esc
+    dlg.addEventListener('click', (e) => { if (e.target === dlg) close(); }); // tocco fuori dal pannello
+    main.append(dlg);
+    dlg.showModal();
+    requestAnimationFrame(() => requestAnimationFrame(() => dlg.classList.add('open')));
+    statusPanel = { dlg, status: panelStatus };
+  }
+  // visibile solo quando la barra è finita sotto l'intestazione fissa
+  if (fab) {
+    let raf = 0;
+    const check = () => {
+      raf = 0;
+      if (!fab.isConnected) { removeEventListener('scroll', onScroll); removeEventListener('resize', onScroll); return; }
+      const top = header.getBoundingClientRect().bottom;
+      fab.classList.toggle('show', status.el.getBoundingClientRect().bottom < top);
+    };
+    const onScroll = () => { if (!raf) raf = requestAnimationFrame(check); };
+    addEventListener('scroll', onScroll, { passive: true });
+    addEventListener('resize', onScroll, { passive: true });
+    requestAnimationFrame(check);
+  }
   statusNow = { apply, update: updateStatus };
 
   applyAccent(document.documentElement, c.options?.accent);
@@ -629,6 +687,11 @@ export function renderCharacter(root, id) {
         canRest ? { label: t('Riposo lungo'), icon: () => conditionIcon('luna'), onClick: () => rest('lungo') } : null,
         usesSpellList ? { label: t('Elenco incantesimi'), icon: () => conditionIcon('libri'), onClick: () => openSpellList(sys.id) } : null,
         sys.status ? { label: t('Elenco condizioni'), icon: () => conditionIcon('elenco'), onClick: async () => { await openConditionList(sys.id); updateStatus(); } } : null,
+        sys.converter ? { label: t('Strumenti'), icon: () => conditionIcon('calcolatrice'), onClick: () => openTools({
+          sysId: sys.id,
+          // point buy: i punteggi scelti vanno nelle caratteristiche (si può annullare)
+          applyStats: async (vals) => { await batch(t('Point buy'), () => Object.entries(vals).forEach(([k, v]) => apply(k, v))); redraw(); },
+        }) } : null,
         { label: t('Manuali e PDF'), icon: 'file', onClick: () => openPdfPicker(pdfBack) },
         { label: locked ? t('Sblocca la scheda') : t('Blocca la scheda'), icon: locked ? 'unlock' : 'lock', onClick: toggleLock },
         { label: t('Colore della scheda'), icon: () => conditionIcon('tavolozza'), onClick: chooseColor },
@@ -641,7 +704,8 @@ export function renderCharacter(root, id) {
         } },
       ], { title: t('Altre azioni') })));
 
-  const main = h('main', { class: `sheet-main${locked ? ' locked' : ''}` }, status?.el, sheet.el);
+  const main = h('main', { class: `sheet-main${locked ? ' locked' : ''}` }, status?.el, sheet.el, fab);
+  syncFab();
   if (locked) guardLock(main);
   root.append(header, main);
   // finestra mobile già aperta per questo personaggio: si ridisegna con la scheda

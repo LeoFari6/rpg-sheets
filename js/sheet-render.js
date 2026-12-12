@@ -1,7 +1,7 @@
 // Disegna una scheda a partire da un modello e dai valori di un personaggio.
 // Usato dalla vista "scheda" e dalla stampa.
 import { h, icon, toast, pickFile, modal, isFocused, confirmDialog, holdRepeat, menuButton } from './ui.js';
-import { Engine, allFields, defaultValue, weightEnabled, normalizeFeature, normalizeCounter, counterMax, RECHARGE, MAX_USES, ACTION_TYPES, USE_DICE } from './engine.js';
+import { Engine, allFields, defaultValue, weightEnabled, normalizeFeature, normalizeCounter, counterMax, RECHARGE, MAX_USES, MAX_TALLY, ACTION_TYPES, USE_DICE } from './engine.js';
 import { toNum, formatValue, interpolate } from './formula.js';
 import { richText, plainText, replaceTable } from './richtext.js';
 import { richEditor } from './rich-editor.js';
@@ -1203,6 +1203,7 @@ const FIELD_RENDERERS = {
         items.forEach((it, i) => {
           const walk = (x, path) => {
             if (x.usi) entries.push({ ff, path, name: x.nome || tr('Senza nome'), max: x.usi, used: x.usati, recharge: x.ricarica, die: x.dado });
+            else if (x.conta != null) entries.push({ ff, path, name: x.nome || tr('Senza nome'), tally: x.conta });
             x.contatori.forEach((c, k) => {
               const mx = counterMax(eng, c);
               if (mx.ok && mx.value > 0) entries.push({ ff, path, k, name: `${x.nome || tr('Senza nome')} · ${c.nome || tr('Contatore')}`, max: mx.value, used: Math.min(c.usati, mx.value), recharge: c.ricarica });
@@ -1212,20 +1213,21 @@ const FIELD_RENDERERS = {
           it.figli.forEach((ch, j) => walk(ch, [i, j]));
         });
       }
-      const next = JSON.stringify(entries.map((e) => [e.ff.key, e.path, e.k, e.name, e.max, e.used, e.recharge, e.die]));
+      const next = JSON.stringify(entries.map((e) => [e.ff.key, e.path, e.k, e.name, e.max, e.used, e.recharge, e.die, e.tally]));
       if (next !== sig) {
         sig = next;
         const save = (e, used) => {
           const list = (Array.isArray(ctx.values[e.ff.key]) ? ctx.values[e.ff.key] : []).map((x) => normalizeFeature(x));
           const it = e.path.length === 2 ? list[e.path[0]]?.figli[e.path[1]] : list[e.path[0]];
           if (!it) return;
-          if (e.k === undefined) it.usati = used; else it.contatori[e.k].usati = used;
+          if (e.tally != null) it.conta = used; else if (e.k === undefined) it.usati = used; else it.contatori[e.k].usati = used;
           ctx.set(e.ff.key, list);
         };
         const current = (e) => {
           const list = Array.isArray(ctx.values[e.ff.key]) ? ctx.values[e.ff.key] : [];
           const raw = e.path.length === 2 ? list[e.path[0]]?.figli?.[e.path[1]] : list[e.path[0]];
           const it = raw ? normalizeFeature(raw, e.path.length - 1) : null;
+          if (e.tally != null) return it?.conta ?? 0;
           return it ? Math.min(e.max, e.k === undefined ? it.usati : (it.contatori[e.k]?.usati ?? 0)) : 0;
         };
         // toccando il nome si va al privilegio nella sua tab (come con la ricerca)
@@ -1247,7 +1249,9 @@ const FIELD_RENDERERS = {
         };
         featBox.replaceChildren(...entries.map((e) => h('div', { class: 'rsc-row' },
           h('button', { type: 'button', class: 'rsc-name', title: tr('Vai al privilegio'), onclick: () => goTo(e) }, e.name),
-          usesControl({ max: e.max, used: e.used, recharge: e.recharge, die: e.die, label: e.name, getUsed: () => current(e), onChange: (u) => save(e, u) }))));
+          e.tally != null
+            ? tallyControl({ value: e.tally, label: e.name, getValue: () => current(e), onChange: (u) => save(e, u) })
+            : usesControl({ max: e.max, used: e.used, recharge: e.recharge, die: e.die, label: e.name, getUsed: () => current(e), onChange: (u) => save(e, u) }))));
       }
       featHead.hidden = featBox.hidden = !entries.length;
       const anyAction = drawActions(eng);
@@ -1349,7 +1353,7 @@ const FIELD_RENDERERS = {
           const walk = (x, path) => {
             if (!x.azione) return;
             const name = x.nome || tr('Senza nome');
-            const sub = x.usi ? [x.dado, `${Math.max(0, x.usi - x.usati)}/${x.usi}`, x.ricarica ? tr(x.ricarica).toLowerCase() : ''].filter(Boolean).join(' · ') : '';
+            const sub = x.usi ? [x.dado, `${Math.max(0, x.usi - x.usati)}/${x.usi}`, x.ricarica ? tr(x.ricarica).toLowerCase() : ''].filter(Boolean).join(' · ') : x.conta != null ? String(x.conta) : '';
             out.push({ id: `feat:${name.toLowerCase()}`, kind: 'feat', type: x.azione, name, sub, go: { feat: { ff, path } } });
           };
           walk(it, [i]);
@@ -1458,7 +1462,8 @@ const FIELD_RENDERERS = {
       if (ctx.print) { n.aperto = true; n.figli.forEach((c) => { c.aperto = true; }); } // in stampa si legge tutto
       return n;
     });
-    const commit = (next) => { ctx.set(f.key, next); draw(); };
+    let selfSet = false; // le modifiche fatte qui ridisegnano già da sole
+    const commit = (next) => { selfSet = true; try { ctx.set(f.key, next); } finally { selfSet = false; } lastUses = usesSig(); draw(); };
     // path = [i] per un privilegio, [i, j] per un sotto-privilegio
     const change = (path, fn) => {
       const next = items();
@@ -1473,6 +1478,10 @@ const FIELD_RENDERERS = {
       max: it.usi, used: it.usati, recharge: it.ricarica, die: it.dado, label: it.nome,
       getUsed: () => itemAt(path)?.usati ?? 0,
       onChange: (used) => change(path, (x) => { x.usati = used; }),
+    }) : it.conta != null ? tallyControl({
+      value: it.conta, label: it.nome,
+      getValue: () => itemAt(path)?.conta ?? 0,
+      onChange: (v) => change(path, (x) => { x.conta = v; }),
     }) : null);
 
     const counters = (it, path) => {
@@ -1558,7 +1567,14 @@ const FIELD_RENDERERS = {
       ].filter(Boolean));
     };
     // le formule dei massimi (es. @livello) cambiano con il resto della scheda
-    ctx.updaters.push(() => { if (items().some((it) => it.contatori.length || it.figli.some((c) => c.contatori.length))) draw(); });
+    // si ridisegna se cambiano da fuori usi o conteggi (es. da "Risorse e azioni"), o se ci sono contatori con formule
+    const usesSig = () => JSON.stringify(items().map((it) => [it.usati, it.conta, it.figli.map((c) => [c.usati, c.conta])]));
+    let lastUses = usesSig();
+    ctx.updaters.push(() => {
+      if (selfSet) return;
+      const sig = usesSig();
+      if (sig !== lastUses || items().some((it) => it.contatori.length || it.figli.some((c) => c.contatori.length))) { lastUses = sig; draw(); }
+    });
     draw();
     wrap.append(h('div', { class: 'stack' }, f.label ? label(f) : null, box));
   },
@@ -1676,7 +1692,7 @@ const FIELD_RENDERERS = {
             td.append(h('div', { class: 'ammo' }, shot, cur, h('span', { class: 'ammo-sep' }, '/'), max, reload));
           }
         } else if (c.type === 'number') {
-          td.append(h('input', { type: 'number', inputmode: 'decimal', step: 'any', class: 'input num', value: v ?? '', 'aria-label': tr(c.label), oninput: (e) => { updateCell(ri, c.key, parseNum(e.target.value)); if (groupCol && c.key === f.slotCol) drawCounts(); } }));
+          td.append(h('input', { type: 'number', inputmode: 'decimal', step: 'any', class: 'input num', value: v ?? '', placeholder: c.placeholder ?? null, 'aria-label': tr(c.label), oninput: (e) => { updateCell(ri, c.key, parseNum(e.target.value)); if (groupCol && c.key === f.slotCol) drawCounts(); } }));
         } else if (c.type === 'select') {
           const sel = h('select', { class: 'input', 'aria-label': tr(c.label), onchange: (e) => updateCell(ri, c.key, e.target.value) },
             (c.options || []).map((o) => h('option', { value: o }, tr(o) || '—')));
@@ -1738,19 +1754,34 @@ const FIELD_RENDERERS = {
         // (host: quale classe li tiene, tra i prefissi possibili; es. 2 → "slot2")
         const sh = f.cast.shared;
         const prefix = sh && eng.visible(sh.if) ? (sh.prefixes?.[num(() => eng.resolve(sh.host)) - 1] || sh.slots || f.cast.slots) : f.cast.slots;
-        for (let k = lvl; k <= 9; k++) {
-          const sf = byKey.get(`${prefix}_${k}`);
-          if (!sf || !eng.visible(sf.showIf)) continue;
-          const max = num(() => eng.max(sf));
-          if (max <= 0) continue;
-          const used = Math.min(max, num(() => eng.value(sf)));
-          opts.push({ key: sf.key, k, used, left: max - used, max });
+        // nel multiclasse si può usare anche lo slot di un'altra classe (es. quelli del patto per un incantesimo
+        // da stregone e viceversa): prima quelli della classe dell'incantesimo, poi gli altri, col nome della classe
+        const prefixes = [prefix, ...(sh?.prefixes || []).filter((x) => x !== prefix)];
+        const secOf = (key) => ctx.system.sections.find((x) => (x.fields || []).some((y) => y.key === key));
+        const classOf = (sec) => {
+          const title = tValues(interpolate(tr(sec?.title || ''), eng.resolver()));
+          return title.includes(' · ') ? title.split(' · ').pop().trim() : '';
+        };
+        for (const pf of prefixes) {
+          for (let k = lvl; k <= 9; k++) {
+            const sf = byKey.get(`${pf}_${k}`);
+            if (!sf || !eng.visible(sf.showIf)) continue;
+            const sec = secOf(sf.key);
+            if (sec?.showIf && !eng.visible(sec.showIf)) continue; // classe non attiva
+            const max = num(() => eng.max(sf));
+            if (max <= 0) continue;
+            const used = Math.min(max, num(() => eng.value(sf)));
+            opts.push({ key: sf.key, k, used, left: max - used, max, sec });
+          }
         }
+        // il nome della classe solo se gli slot vengono da più sezioni
+        const many = new Set(opts.map((o) => o.sec)).size > 1;
+        opts.forEach((o) => { o.cls = many ? classOf(o.sec) : ''; });
         const free = opts.filter((o) => o.left > 0);
         let pick = free[0] || null;
         const chips = opts.map((o) => {
           const b = h('button', { type: 'button', class: 'cast-slot', disabled: !o.left, onclick: () => { pick = o; draw(); } },
-            h('strong', {}, tr('{n}° livello', { n: o.k })), h('small', {}, tr('{n} di {tot} rimasti', { n: o.left, tot: o.max })));
+            h('strong', {}, tr('{n}° livello', { n: o.k })), o.cls ? h('small', { class: 'cast-slot-cls' }, o.cls) : null, h('small', {}, tr('{n} di {tot} rimasti', { n: o.left, tot: o.max })));
           return { o, b };
         });
         const draw = () => chips.forEach(({ o, b }) => b.setAttribute('aria-pressed', String(pick === o)));
@@ -1821,6 +1852,50 @@ const FIELD_RENDERERS = {
       rebuild();
     } }, icon('plus'), h('span', {}, text));
 
+    // pezzo di base di un gruppo (es. il neural link: dà gli spazi alle opzioni e costa umanità anche lui).
+    // È una riga della lista segnata con BASE (così la sua perdita entra nella somma dell'umanità), ma non
+    // si vede nella tabella: un interruttore "Installato" accanto al nome del gruppo la mette o la toglie, e
+    // la sua perdita si scrive in cima al gruppo. Senza, nel gruppo non si aggiungono opzioni.
+    const BASE = '_base';
+    const lossCol = f.baseLossCol;
+    const nameKey = (f.columns.find((c) => c.type === 'text') || { key: 'nome' }).key;
+    // la riga segnata, oppure (schede scritte prima dell'interruttore) una riga senza spazi occupati che
+    // si chiama come il pezzo di base, es. "Neural link": la si riconosce senza toccare i dati
+    const baseOf = (g, list) => {
+      if (!g.base || !f.slotCol) return null;
+      const name = tr(g.base).toLowerCase();
+      return list.find(({ row }) => row[BASE])
+        || list.find(({ row }) => !(toNum(row[f.slotCol]) > 0) && String(row[nameKey] ?? '').toLowerCase().includes(name)) || null;
+    };
+    const setInstalled = async (g, on) => {
+      const all = rows();
+      if (on) {
+        const next = structuredClone(all);
+        const first = next.findIndex((r) => groupOf(r) === g.value);
+        next.splice(first < 0 ? next.length : first, 0, { ...emptyRow({ [groupCol.key]: g.value, [nameKey]: tr(g.base) }), [BASE]: true });
+        commit(next);
+        setOpen(g.value, true);
+      } else {
+        const inGroup = all.map((row, ri) => ({ row, ri })).filter(({ row }) => groupOf(row) === g.value);
+        const base = baseOf(g, inGroup);
+        if (!base) return;
+        const ri = base.ri;
+        const opts = inGroup.length - 1;
+        const msg = opts === 1 ? 'L\'opzione installata resta nella lista, ma senza il pezzo di base non funziona.' : opts ? 'Le {n} opzioni installate restano nella lista, ma senza il pezzo di base non funzionano.' : 'Si toglie anche la sua perdita di umanità.';
+        if (!(await confirmDialog(tr('Togliere {nome}?', { nome: tr(g.base) }), tr(msg, { n: opts }), tr('Togli'), true))) { rebuild(); return; }
+        commit(all.filter((_, k) => k !== ri));
+      }
+      rebuild();
+    };
+    // riga in cima al gruppo: il pezzo di base installato e la sua perdita di umanità
+    const baseLine = (g, base) => h('div', { class: 'lgroup-base' },
+      h('span', { class: 'lgroup-base-name' }, tr('{nome} installato', { nome: tr(g.base) })),
+      lossCol ? h('label', { class: 'lgroup-base-loss' }, h('span', {}, tr('Perdita di umanità')),
+        h('input', {
+          type: 'number', inputmode: 'numeric', class: 'input num', value: base.row[lossCol] ?? '', placeholder: '0', 'aria-label': tr('Perdita di umanità'),
+          oninput: (e) => updateCell(base.ri, lossCol, parseNum(e.target.value)),
+        })) : null);
+
     // ---- gruppi ----------------------------------------------------------
     const openKey = `${f.key}__aperti`;
     const allGroups = groupCol ? (f.groups || []).map((g) => (Array.isArray(g) ? { value: g[0], label: g[1] } : g)) : [];
@@ -1840,6 +1915,8 @@ const FIELD_RENDERERS = {
     const isOpen = (g, n) => { if (ctx.print) return true; const o = ctx.values[openKey]; return o && g.value in o ? !!o[g.value] : n > 0; };
     const setOpen = (value, open) => ctx.set(openKey, { ...(ctx.values[openKey] || {}), [value]: open });
     const countText = (g, list) => {
+      const base = baseOf(g, list);
+      if (base) list = list.filter((x) => x !== base); // il pezzo di base non è un'opzione
       const [one, many] = (f.itemLabel || ['voce', 'voci']).map((x) => tr(x));
       const always = flagKey ? list.filter(({ row }) => row[flagKey]) : [];
       const normal = flagKey ? list.filter(({ row }) => !row[flagKey]) : list;
@@ -1848,10 +1925,20 @@ const FIELD_RENDERERS = {
       if (always.length) t += ` · ${always.length} ${tr(f.countExclude.label)}`;
       // spazi: gruppi con una capienza (es. le opzioni di un cyberocchio): occupati / disponibili,
       // sommando la colonna f.slotCol delle righe (chi occupa più spazi scrive il numero)
-      if (g.cap && f.slotCol) t += ` · ${tr('{n}/{tot} spazi', { n: list.reduce((a, { row }) => a + Math.max(0, toNum(row[f.slotCol])), 0), tot: g.cap })}`;
+      if (g.cap && f.slotCol) t += ` · ${tr('{n}/{tot} spazi', { n: usedSlots(g, list), tot: g.cap })}`;
       return t;
     };
-    const overCap = (g, list) => !!(g.cap && f.slotCol && list.reduce((a, { row }) => a + Math.max(0, toNum(row[f.slotCol])), 0) > g.cap);
+    // spazi occupati dalle opzioni: una cella vuota vale 1 (il caso più comune), 0 scritto vale 0;
+    // il pezzo di base non occupa spazi
+    const usedSlots = (g, list) => {
+      const base = baseOf(g, list);
+      return list.reduce((a, x) => {
+        if (x === base) return a;
+        const v = x.row[f.slotCol];
+        return a + (v == null || v === '' ? 1 : Math.max(0, toNum(v)));
+      }, 0);
+    };
+    const overCap = (g, list) => !!(g.cap && f.slotCol && usedSlots(g, list) > g.cap);
     const countEls = new Map();
     const drawCounts = () => {
       const all = rows().map((row, ri) => ({ row, ri }));
@@ -1877,16 +1964,28 @@ const FIELD_RENDERERS = {
         return;
       }
       body.replaceChildren(...shownGroups.map((g) => {
-        const list = all.filter(({ row }) => groupOf(row) === g.value);
-        const open = isOpen(g, list.length);
+        const inGroup = all.filter(({ row }) => groupOf(row) === g.value);
+        const base = baseOf(g, inGroup);
+        const list = base ? inGroup.filter((x) => x !== base) : inGroup;
+        const needsBase = !!(g.base && f.slotCol && !base); // pezzo di base non installato: niente opzioni nuove
+        const open = isOpen(g, inGroup.length);
         const count = h('small', { class: `lgroup-count${overCap(g, list) ? ' over' : ''}` }, countText(g, list));
         countEls.set(g.value, count);
-        return h('div', { class: `lgroup${open ? ' open' : ''}${list.length ? '' : ' empty-group'}`, dataset: { group: String(g.value) } },
+        const hasBase = g.base && f.slotCol;
+        return h('div', { class: `lgroup${open ? ' open' : ''}${inGroup.length ? '' : ' empty-group'}${hasBase ? ' has-base' : ''}`, dataset: { group: String(g.value) } },
           h('button', { type: 'button', class: 'lgroup-head', 'aria-expanded': String(open), onclick: () => { setOpen(g.value, !open); rebuild(); } },
             icon('down'), h('span', {}, tr(g.label)), count),
+          // interruttore del pezzo di base, accanto al nome del gruppo (si vede anche a gruppo chiuso)
+          hasBase && !ctx.print ? h('label', { class: 'lgroup-inst', title: tr('{nome}: installato o no', { nome: tr(g.base) }) },
+            h('span', {}, tr('Installato')),
+            h('input', { type: 'checkbox', class: 'switch', checked: !!base, 'aria-label': tr('{nome} installato', { nome: tr(g.base) }), onchange: (e) => setInstalled(g, e.target.checked) })) : null,
           open ? h('div', { class: 'lgroup-body' },
+            base ? baseLine(g, base) : null,
+            needsBase ? h('p', { class: `muted small lgroup-need${list.length ? ' warn' : ''}` },
+              list.length ? tr('Senza {nome} installato queste opzioni non funzionano: attiva "Installato".', { nome: tr(g.base) })
+                : tr('Attiva "Installato" per montare {nome} e aggiungere le sue opzioni.', { nome: tr(g.base) })) : null,
             list.length ? table(list) : null,
-            addButton(f.addLabel ? `${tr(f.addLabel)} · ${tr(g.label).toLowerCase()}` : tr('Aggiungi riga'), { [groupCol.key]: g.value })) : null);
+            needsBase ? null : addButton(f.addLabel ? `${tr(f.addLabel)} · ${tr(g.label).toLowerCase()}` : tr('Aggiungi riga'), { [groupCol.key]: g.value })) : null);
       }));
     };
 
@@ -1974,6 +2073,18 @@ export function usesControl({ max, used, recharge, die = '', label = '', onChang
     recharge ? h('small', { class: 'uses-recharge' }, tr(recharge).toLowerCase()) : null);
 }
 
+// Contatore senza massimo: − numero +. Parte da 0 e si aggiorna a mano.
+export function tallyControl({ value, label = '', onChange, getValue = () => value }) {
+  const v = Math.max(0, Math.floor(Number(value) || 0));
+  return h('div', { class: 'uses uses-tally', title: tr('Contatore senza massimo') },
+    h('span', { class: 'uses-pill' },
+      holdRepeat(h('button', { type: 'button', class: 'uses-btn hold', 'aria-label': tr('Togli uno a {nome}', { nome: label }), disabled: v === 0 }, '−'),
+        () => { const n = getValue(); if (n <= 0) return false; onChange(n - 1); return n - 1 > 0; }),
+      h('span', { class: 'uses-num' }, h('b', {}, v)),
+      holdRepeat(h('button', { type: 'button', class: 'uses-btn hold', 'aria-label': tr('Aggiungi uno a {nome}', { nome: label }), disabled: v >= MAX_TALLY }, '+'),
+        () => { const n = getValue(); if (n >= MAX_TALLY) return false; onChange(n + 1); return n + 1 < MAX_TALLY; })));
+}
+
 // Finestra di modifica di un privilegio. Restituisce i dati, 'delete' o null.
 /** Nome di una scheda di appunti (nuova o esistente), con l'eliminazione. */
 async function editNotebookTab(it, isNew = false) {
@@ -2002,6 +2113,9 @@ export async function editFeature(it, { child = false, isNew = false, simple = f
   const testo = richEditor({ value: it.testo, rows: 8, placeholder: ph?.text || (simple ? tr('Cosa è successo…') : tr('Descrizione…')) });
   const usi = h('input', { class: 'input num', type: 'number', min: 0, max: MAX_USES, inputmode: 'numeric', value: it.usi || '', placeholder: '0' });
   const ricarica = rechargeSelect(it.ricarica);
+  // tipo di contatore: usi con un massimo (rotellina) oppure un numero senza massimo
+  const tipo = h('select', { class: 'input' }, h('option', { value: 'usi' }, tr('Con un massimo (usi)')), h('option', { value: 'libero' }, tr('Senza massimo')));
+  tipo.value = it.conta != null ? 'libero' : 'usi';
   // dado legato agli usi (facoltativo): compare nel contatore, es. "d8"
   const dado = h('select', { class: 'input' }, USE_DICE.map((o) => h('option', { value: o }, o || tr('Nessuno'))));
   dado.value = it.dado || '';
@@ -2016,15 +2130,21 @@ export async function editFeature(it, { child = false, isNew = false, simple = f
   const drawCounters = () => countersBox.replaceChildren(...[
     rows.length ? h('div', { class: 'counter-edit-row head' }, ['Nome', 'Massimo', 'Si recupera con', 'Nota', ''].map((x) => h('span', { class: 'lbl' }, tr(x)))) : null,
     ...rows.map((c, k) => h('div', { class: 'counter-edit-row' },
-      h('input', { class: 'input', value: c.nome, placeholder: tr('es. Punti Stregoneria'), 'aria-label': tr('Nome contatore'), oninput: (e) => { c.nome = e.target.value; } }),
-      h('input', { class: 'input mono', value: c.max, placeholder: tr('4 o @livello'), 'aria-label': tr('Massimo'), title: tr('Un numero oppure una formula, es. @livello'), oninput: (e) => { c.max = e.target.value.trim(); } }),
-      (() => { const sel = rechargeSelect(c.ricarica); sel.setAttribute('aria-label', tr('Si recupera con')); sel.addEventListener('change', () => { c.ricarica = sel.value; }); return sel; })(),
-      h('input', { class: 'input', value: c.nota, placeholder: tr('es. 2 punti in più'), 'aria-label': tr('Nota'), oninput: (e) => { c.nota = e.target.value; } }),
+      h('input', { class: 'input', value: c.nome, placeholder: tr('Nome'), 'aria-label': tr('Nome contatore'), oninput: (e) => { c.nome = e.target.value; } }),
+      h('input', { class: 'input mono', value: c.max, placeholder: tr('Massimo'), 'aria-label': tr('Massimo'), title: tr('Un numero oppure una formula, es. @livello'), oninput: (e) => { c.max = e.target.value.trim(); } }),
+      (() => { const sel = rechargeSelect(c.ricarica, tr('Si recupera con…')); sel.setAttribute('aria-label', tr('Si recupera con')); sel.addEventListener('change', () => { c.ricarica = sel.value; }); return sel; })(),
+      h('input', { class: 'input', value: c.nota, placeholder: tr('Nota'), 'aria-label': tr('Nota'), oninput: (e) => { c.nota = e.target.value; } }),
       h('button', { type: 'button', class: 'btn ghost sq small danger', title: tr('Elimina contatore'), 'aria-label': tr('Elimina contatore'), onclick: () => { rows.splice(k, 1); drawCounters(); } }, icon('x')))),
     h('button', { type: 'button', class: 'btn ghost small', onclick: () => { rows.push(normalizeCounter({})); drawCounters(); countersBox.querySelector('.counter-edit-row:last-of-type input')?.focus(); } },
       icon('plus'), h('span', {}, tr('Aggiungi contatore'))),
   ].filter(Boolean));
   drawCounters();
+
+  // i campi degli usi spariscono col contatore senza massimo
+  const usesFields = [field(tr('Usi'), usi), field(tr('Dado'), dado), field(tr('Si recupera con'), ricarica)];
+  const syncTipo = () => usesFields.forEach((f) => { f.hidden = tipo.value === 'libero'; });
+  tipo.addEventListener('change', syncTipo);
+  syncTipo();
 
   const r = await modal({
     title: simple ? (isNew ? tr('Nuova voce') : tr('Modifica voce')) : isNew ? (child ? tr('Nuovo sotto-privilegio') : tr('Nuovo privilegio')) : tr('Modifica: {nome}', { nome: it.nome || tr('privilegio') }),
@@ -2032,15 +2152,10 @@ export async function editFeature(it, { child = false, isNew = false, simple = f
     body: h('div', { class: 'stack gap' },
       field(simple ? tr('Titolo') : tr('Nome'), nome),
       h('div', { class: 'stack' }, h('span', { class: 'lbl' }, simple ? tr('Testo') : tr('Descrizione')), testo.el),
-      simple && uses ? h('div', { class: 'feat-form-row' },
-        field(tr('Usi'), usi),
-        field(tr('Dado'), dado),
-        field(tr('Si recupera con'), ricarica)) : null,
-      simple ? null : h('div', { class: 'feat-form-row' },
-        field(tr('Usi'), usi),
-        field(tr('Dado'), dado),
-        field(tr('Si recupera con'), ricarica),
-        field(tr('Si usa con'), azione)),
+      simple && !uses ? null : h('div', { class: 'feat-form-row' },
+        field(tr('Contatore'), tipo),
+        ...usesFields,
+        simple ? null : field(tr('Si usa con'), azione)),
       simple ? null : h('div', { class: 'stack' },
         h('span', { class: 'lbl' }, tr('Contatori')),
         h('small', { class: 'hint' }, tr('Risorse con un proprio massimo, mostrate come tabella dentro il privilegio (es. Punti Stregoneria). Il massimo può essere una formula come @livello.')),
@@ -2057,8 +2172,10 @@ export async function editFeature(it, { child = false, isNew = false, simple = f
     return (await confirmDialog(tr('Eliminare il privilegio?'), tr(msg, { nome: it.nome || tr('Senza nome'), n: it.figli?.length }), tr('Elimina'), true)) ? 'delete' : null;
   }
   if (r !== 'save') return null;
-  const n = Math.max(0, Math.min(MAX_USES, Math.floor(Number(usi.value) || 0)));
+  const libero = (!simple || uses) && tipo.value === 'libero';
+  const n = libero ? 0 : Math.max(0, Math.min(MAX_USES, Math.floor(Number(usi.value) || 0)));
   return {
+    conta: libero ? (it.conta ?? 0) : undefined, // undefined: tolto se si torna agli usi
     nome: nome.value.trim() || tr('Senza nome'), testo: testo.value, usi: n, usati: Math.min(it.usati, n), ricarica: ricarica.value, dado: n ? dado.value : '', azione: simple ? '' : azione.value,
     contatori: rows.filter((c) => c.nome.trim() || c.max).map((c) => normalizeCounter({ ...c, nome: c.nome.trim() || tr('Contatore') })),
   };
@@ -2081,8 +2198,9 @@ async function pickHiddenActions(entries) {
   return r === 'ok' ? [...chosen] : null;
 }
 
-function rechargeSelect(value) {
-  const sel = h('select', { class: 'input' }, RECHARGE.map((o) => h('option', { value: o }, tr(o) || '—')));
+// empty: testo della scelta vuota (di base "—"; nei contatori dice che campo è)
+function rechargeSelect(value, empty = '—') {
+  const sel = h('select', { class: 'input' }, RECHARGE.map((o) => h('option', { value: o }, tr(o) || empty)));
   sel.value = value || '';
   return sel;
 }

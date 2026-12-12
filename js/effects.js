@@ -121,7 +121,7 @@ export async function editEffect(orig, system = null) {
   // durata: quattro scelte; con "Round" compare il contatore
   const roundsBox = h('div', { class: 'eff-field' }, h('span', { class: 'lbl' }, orig && durationOf(orig) === 'round' ? t('Round rimasti') : t('Durata in round')),
     h('div', { class: 'eff-stepper' }, stepBtn('−', -1, t('Un round in meno')), amount, stepBtn('+', 1, t('Un round in più'))),
-    h('p', { class: 'eff-hint' }, conditionIcon('clessidra'), h('span', {}, t(cfg.roundHint || '1 minuto = 10 round. "Fine turno" toglie un round; il riposo breve fa passare un\'ora.'))));
+    h('p', { class: 'eff-hint' }, conditionIcon('clessidra'), h('span', {}, t(cfg.roundHint || '1 minuto = 10 round. "Fine round" toglie un round; il riposo breve fa passare un\'ora.'))));
   // durate offerte: tutte, o quelle della scheda (senza riposi niente "fino al riposo"); quella già scelta resta
   const durKeys = Object.keys(DUR_LABEL).filter((k) => !cfg.durations || cfg.durations.includes(k) || k === dur);
   const durBtns = durKeys.map((k) => h('button', { type: 'button', class: 'eff-dur', dataset: { d: k }, onclick: () => { dur = k; drawDur(); } }, t(DUR_LABEL[k])));

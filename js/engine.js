@@ -46,7 +46,7 @@ export function defaultValue(f) {
 
 // ---- effetti (incantesimi, ire, ispirazioni, oggetti…) ------------------------------
 // Si salvano in values._effetti = [{ id, name, durata, rounds, testo, mods: [{ key, val }] }].
-// durata: 'round' (scala con "Fine turno"), 'breve' / 'lungo' (finisce con quel riposo),
+// durata: 'round' (scala con "Fine round"), 'breve' / 'lungo' (finisce con quel riposo),
 // 'sempre' (finché non lo togli). Senza durata è un vecchio effetto a tempo: 'round'.
 // mods: di quanto cambia una statistica (+2 alla CA, −1 alla Forza…): la scheda ne tiene conto.
 export const DURATIONS = ['round', 'breve', 'lungo', 'sempre'];
@@ -340,6 +340,7 @@ export function validateSystem(system) {
 // ---- privilegi ---------------------------------------------------------------
 export const RECHARGE = ['', 'Riposo breve', 'Riposo lungo', 'Alba', 'Altro'];
 export const MAX_USES = 99;
+export const MAX_TALLY = 9999; // contatore senza massimo di un privilegio
 // dado legato agli usi (es. un'ispirazione d8, dadi superiorità d10): solo un'etichetta, niente tiri
 export const USE_DICE = ['', 'd4', 'd6', 'd8', 'd10', 'd12', 'd20'];
 /** Con cosa si usa un privilegio (per la sezione "Azioni disponibili"); '' = non è un'azione. */
@@ -359,6 +360,7 @@ export function normalizeCounter(r = {}) {
 /**
  * Porta una voce di privilegio alla forma attuale:
  * { nome, testo, usi, usati, ricarica, azione, aperto, contatori: [...], figli: [...] }.
+ * `conta` (solo se c'è): contatore senza massimo, al posto degli usi.
  * Accetta anche le righe delle vecchie liste ({ nome, note, usi: "2/riposo lungo" }).
  * I sotto-privilegi senza stato salvato partono aperti.
  */
@@ -385,6 +387,7 @@ export function normalizeFeature(r = {}, depth = 0) {
   }
   out.usi = Math.max(0, Math.min(MAX_USES, Math.floor(toNum(out.usi))));
   out.usati = Math.max(0, Math.min(out.usi, Math.floor(out.usati)));
+  if (r.conta != null && r.conta !== '') { out.conta = Math.max(0, Math.min(MAX_TALLY, Math.floor(toNum(r.conta)))); out.usi = 0; out.usati = 0; out.ricarica = ''; out.dado = ''; }
   return out;
 }
 

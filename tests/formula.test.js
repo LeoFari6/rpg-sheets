@@ -163,6 +163,13 @@ test('privilegi: conversione dal vecchio formato e riposi', () => {
   assert.equal(free.usi, 0);
   assert.match(free.testo, /a volontà/);
   assert.equal(normalizeFeature({ usi: 2, usati: 9 }).usati, 2);
+  // contatore senza massimo: niente usi, solo un numero da 0 in su
+  const tally = normalizeFeature({ nome: 'Y', conta: '7', usi: 3, ricarica: 'Riposo lungo' });
+  assert.equal(tally.conta, 7);
+  assert.equal(tally.usi, 0);
+  assert.equal(tally.ricarica, '');
+  assert.equal(normalizeFeature({ conta: -4 }).conta, 0);
+  assert.equal('conta' in normalizeFeature({ usi: 2 }), false);
 
   const dnd = BUILTIN_SYSTEMS.find((s) => s.id === 'dnd5e');
   const values = { privilegi_classe: [

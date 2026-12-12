@@ -305,6 +305,7 @@ export const DND5E = {
   levelUp: true, // voce "Sali di livello" nel menu della scheda (vedi levelup.js)
   // condizioni, indebolimento e concentrazione in cima alla scheda (vedi status.js)
   status: { hp: 'pf', save: 'ts_cos' },
+  converter: true, // menu "Strumenti": convertitore, point buy, serie standard, promemoria delle azioni
   theme: 'fantasy', // titoli e numeri con un carattere graziato
   tabIcons: { Principale: 'drago', Partita: 'drago', Abilità: 'd20', Privilegi: 'privilegio', Equipaggiamento: 'zaino', Incantesimi: 'pergamena', Storia: 'libro',
     'Compagni e forme': 'forma', 'Forme selvatiche': 'forma', Compagni: 'compagno', Note: 'note' }, // disegno accanto al nome della tab (solo su computer; icons/condizioni)
@@ -684,9 +685,10 @@ const CPR_COMMON_ACTIONS = [
 const CPR_X2 = new Set(['pilota_aereo', 'arti_marziali', 'automatico', 'pesanti', 'demolizioni', 'elettronica', 'paramedico']);
 // parti del corpo del cyberware (gruppi della lista), come nella scheda ufficiale; 0 = altro / non indicata
 // [valore, nome, spazi per le opzioni] (il pezzo di base, es. il cyberocchio, non occupa spazi)
+// [valore, nome, spazi per le opzioni, pezzo di base (il cyberware che dà gli spazi: costa umanità anche lui)]
 const CPR_BODY = [
-  [1, 'Neural link', 5], [2, 'Cyberaudio', 3], [3, 'Cyberocchio destro', 3], [4, 'Cyberocchio sinistro', 3],
-  [5, 'Cyberbraccio destro', 4], [6, 'Cyberbraccio sinistro', 4], [7, 'Cybergamba destra', 3], [8, 'Cybergamba sinistra', 3],
+  [1, 'Neural link', 5, 'Neural link'], [2, 'Cyberaudio', 3, 'Cyberaudio'], [3, 'Cyberocchio destro', 3, 'Cyberocchio'], [4, 'Cyberocchio sinistro', 3, 'Cyberocchio'],
+  [5, 'Cyberbraccio destro', 4, 'Cyberbraccio'], [6, 'Cyberbraccio sinistro', 4, 'Cyberbraccio'], [7, 'Cybergamba destra', 3, 'Cybergamba'], [8, 'Cybergamba sinistra', 3, 'Cybergamba'],
   [9, 'Cyberware interno'], [10, 'Cyberware esterno'], [11, 'Fashionware'], [12, 'Borgware'], [0, 'Altro'],
 ];
 const CPR_ROLES = ['Rockerboy', 'Solo', 'Netrunner', 'Tech', 'Medtech', 'Media', 'Exec', 'Lawman', 'Fixer', 'Nomad'];
@@ -708,7 +710,7 @@ export const CYBERPUNK_RED = {
     durations: ['round', 'sempre'], // niente riposi in questa scheda
     namePh: 'es. Stimolante da combattimento, Antidolorifico, Programma attivo',
     textPh: 'es. Ignori il dolore delle ferite finché dura; quando passa, un tiro per la dipendenza',
-    roundHint: '1 minuto = 20 round (un round dura circa 3 secondi). "Fine turno" toglie un round.',
+    roundHint: '1 minuto = 20 round (un round dura circa 3 secondi). "Fine round" toglie un round.',
     sections: ['stat', 'combattimento', 'ab_0', 'ab_1', 'ab_2', 'ab_3', 'ab_4', 'ab_5', 'ab_6', 'ab_7', 'ab_8'] }, // statistiche che un effetto può cambiare
   id: 'cyberpunk-red',
   name: 'Cyberpunk RED',
@@ -871,14 +873,14 @@ export const CYBERPUNK_RED = {
         {
           key: 'cyberware', label: '', type: 'list', span: 4, groupBy: 'parte', addLabel: 'Aggiungi', itemLabel: ['impianto', 'impianti'],
           // spazi: le opzioni occupate nei gruppi che hanno una capienza ("2/3 spazi" accanto al nome)
-          groups: CPR_BODY.map(([value, label, cap]) => ({ value, label, ...(cap ? { cap } : {}) })), slotCol: 'spazi',
+          groups: CPR_BODY.map(([value, label, cap, base]) => ({ value, label, ...(cap ? { cap } : {}), ...(base ? { base } : {}) })), slotCol: 'spazi', baseLossCol: 'um', // pezzo di base: interruttore "Installato" sul gruppo e la sua perdita
           columns: [
             { key: 'parte', label: 'Parte del corpo', type: 'number' },
             { key: 'nome', label: 'Cyberware', type: 'text', width: 3, emoji: 'icona' },
             { key: 'dati', label: 'Dati', type: 'text', width: 4 },
             { key: 'posizione', label: 'Posizione', type: 'text', width: 2, ifAny: true },
-            { key: 'spazi', label: 'Spazi', title: 'Spazi occupati tra le opzioni (vuoto per il pezzo di base)', type: 'number', size: 4.6 },
-            { key: 'um', label: 'Perdita', title: 'Perdita di umanità', type: 'number', size: 5.5 },
+            { key: 'spazi', label: 'Spazi', title: 'Spazi occupati tra le opzioni (vuoto = 1)', type: 'number', size: 4.6, placeholder: '1' },
+            { key: 'um', label: 'Perdita', title: 'Perdita di umanità', type: 'number', size: 5.5, placeholder: '0' }, // "0" in grigio: si vede che va riempito
             { key: 'azione', label: 'In azione', title: 'Si usa in combattimento: compare nelle azioni disponibili', type: 'checkbox' },
             { key: 'note', label: 'Note', type: 'notes' },
           ],

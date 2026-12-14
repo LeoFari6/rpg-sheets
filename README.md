@@ -126,6 +126,10 @@ PDFs are displayed with [PDF.js](https://mozilla.github.io/pdf.js/) by Mozilla
 
 ## Legal
 
+Privacy: no accounts, cookies, analytics or tracking; data stays in the browser of whoever
+uses the app. The site is hosted on GitHub Pages, which logs visitors' IP addresses under its
+own privacy statement. The same notes are in the app: home settings → Legal notes and privacy.
+
 The app contains no text from the rulebooks: spells are added by hand or from your own
 file. Dungeons & Dragons is a trademark of Wizards of the Coast; Cyberpunk RED is a
 trademark of R. Talsorian Games. This project is not affiliated with or endorsed by them.

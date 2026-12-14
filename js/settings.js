@@ -9,7 +9,7 @@ import { keepAwake, awakeSupported, isPhone } from './device.js';
 import { BACKGROUNDS } from './backgrounds.js';
 import { storageSection } from './storage.js';
 import { conditionIcon, hasConditionIcon } from './conditions.js';
-import { hasCredits, openCredits } from './credits.js';
+import { hasCredits, openCredits, openLegal } from './credits.js';
 
 /** Riga con icona, titolo, spiegazione e interruttore. */
 export const switchRow = ({ ico, title, text, on, disabled, onChange }) => h('label', { class: `set-row${disabled ? ' off' : ''}` },
@@ -261,9 +261,13 @@ export async function openGeneralSettings({ files = [], lists = [] } = {}) {
     // spazio usato in questo browser e cosa si può liberare
     h('h3', { class: 'set-h' }, t('Archiviazione')), storageSection(),
     // autori del materiale preso da altri (la licenza chiede di citarli)
-    hasCredits() ? h('h3', { class: 'set-h' }, t('Crediti')) : '',
-    hasCredits() ? h('div', { class: 'set-acts' }, h('button', { type: 'button', class: 'set-act', onclick: () => openCredits() },
-      h('span', {}, t('Icone delle condizioni')), h('small', {}, t('Autori delle icone e licenze')))) : '',
+    h('h3', { class: 'set-h' }, t('Crediti')),
+    h('div', { class: 'set-acts' },
+      hasCredits() ? h('button', { type: 'button', class: 'set-act', onclick: () => openCredits() },
+        h('span', {}, t('Icone delle condizioni')), h('small', {}, t('Autori delle icone e licenze'))) : null,
+      // privacy, marchi dei giochi e licenze, da leggere dentro l'app
+      h('button', { type: 'button', class: 'set-act', onclick: () => openLegal() },
+        h('span', {}, t('Note legali e privacy')), h('small', {}, t('Dove stanno i tuoi dati, marchi e licenze')))),
     h('p', { class: 'muted small set-note' }, t('Le opzioni di ogni personaggio (seconda classe, effetti a tempo…) sono nelle impostazioni della sua scheda.')));
   await modal({ title: t('Impostazioni'), body, outside: true, cls: 'settings', actions: SETTINGS_ACTIONS() });
   if (saveGeneral(draft)) return; // lingua cambiata: la pagina si ricarica

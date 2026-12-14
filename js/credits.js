@@ -93,3 +93,30 @@ export function openCredits() {
     h('p', { class: 'muted small set-note' }, t('Icone modificate: convertite in sagome e ricolorate con i colori della scheda.')));
   return modal({ title: t('Crediti'), body, outside: true, cls: 'settings', actions: [{ label: t('Chiudi'), value: true, cls: 'primary' }] });
 }
+
+/** Finestra "Note legali e privacy": dove stanno i dati, marchi dei giochi, licenze. */
+export function openLegal() {
+  const list = (items) => h('ul', { class: 'legal-list' }, items.map((x) => h('li', {}, x)));
+  const body = h('div', { class: 'legal' },
+    h('h3', { class: 'set-h' }, t('Privacy')),
+    list([
+      t('Personaggi, immagini, audio e PDF restano solo in questo browser, su questo dispositivo: l\'app non ha account e non li manda a nessuno.'),
+      t('Niente cookie, statistiche, pubblicità o tracciamento.'),
+      t('I backup che esporti sono file tuoi: decidi tu dove tenerli e con chi condividerli.'),
+      t('Il sito è ospitato su GitHub Pages: come ogni servizio di hosting, registra l\'indirizzo IP di chi lo visita, secondo l\'informativa di GitHub.'),
+      t('Per cancellare tutto quello che l\'app ha salvato: Impostazioni → Archiviazione.'),
+    ]),
+    h('h3', { class: 'set-h' }, t('Marchi')),
+    list([
+      t('Dungeons & Dragons e D&D sono marchi di Wizards of the Coast; Cyberpunk RED è un marchio di R. Talsorian Games. I nomi servono solo a dire con quale gioco è pensata ogni scheda.'),
+      t('Questo progetto è gratuito e non è affiliato, sponsorizzato né approvato da loro.'),
+      t('L\'app non contiene testi dei manuali: le regole si leggono sui manuali; incantesimi e descrizioni li scrivi o li importi tu.'),
+    ]),
+    h('h3', { class: 'set-h' }, t('Licenze')),
+    list([
+      h('span', {}, t('Il codice dell\'app è open source, con licenza MIT: si usa così com\'è, senza garanzie.'), ' ', ext('https://github.com/LeoFari6/rpg-sheets', t('Codice sorgente'))),
+      h('span', {}, t('I PDF si leggono con PDF.js di Mozilla, licenza Apache 2.0.'), ' ', ext('https://www.apache.org/licenses/LICENSE-2.0', 'Apache 2.0')),
+      t('Autori e licenze delle icone: Impostazioni → Crediti → Icone delle condizioni.'),
+    ]));
+  return modal({ title: t('Note legali e privacy'), body, outside: true, cls: 'settings', actions: [{ label: t('Chiudi'), value: true, cls: 'primary' }] });
+}

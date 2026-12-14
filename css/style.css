@@ -2070,3 +2070,5 @@ dialog.st-panel.open::backdrop { background: rgb(0 0 0 / .45); backdrop-filter: 
 .lgroup-base-loss .input { width: 4.5rem; }
 .lgroup-need { margin: .1rem 0 .6rem; }
 .lgroup-need.warn { color: var(--ko); }
+/* note legali e privacy */
+.legal-list { margin: .2rem 0 .9rem; padding-left: 1.1rem; display: grid; gap: .45rem; color: var(--ink-2); font-size: .9rem; line-height: 1.45; }

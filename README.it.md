@@ -128,6 +128,11 @@ I PDF si leggono con [PDF.js](https://mozilla.github.io/pdf.js/) di Mozilla
 
 ## Note legali
 
+Privacy: niente account, cookie, statistiche o tracciamento; i dati restano nel browser di
+chi usa l'app. Il sito è ospitato su GitHub Pages, che registra gli indirizzi IP dei visitatori
+secondo la propria informativa. Le stesse note sono nell'app: impostazioni della home → Note
+legali e privacy.
+
 L'app non contiene testi dei manuali: gli incantesimi si aggiungono a mano o da un file
 proprio. Dungeons & Dragons è un marchio di Wizards of the Coast; Cyberpunk RED è un
 marchio di R. Talsorian Games. Questo progetto non è affiliato né approvato da loro.

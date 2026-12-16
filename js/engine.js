@@ -63,6 +63,20 @@ export const effectMods = (e) => (Array.isArray(e?.mods) ? e.mods : [])
   .map((m) => ({ key: String(m?.key || ''), val: Math.max(-MAX_MOD, Math.min(MAX_MOD, Math.round(Number(m?.val) || 0))) }))
   .filter((m) => KEY_RE.test(m.key) && m.val);
 
+/** Moltiplicazioni di un effetto pronto: [{ key, mul }], per i campi di testo con un numero (es. velocità "9 m" × 2). */
+export const effectMuls = (e) => (Array.isArray(e?.mods) ? e.mods : [])
+  .map((m) => ({ key: String(m?.key || ''), mul: Number(m?.mul) || 0 }))
+  .filter((m) => KEY_RE.test(m.key) && m.mul > 0 && m.mul !== 1);
+
+/** Moltiplicazione leggibile: ×2, ×½. */
+export const mulText = (mul) => `×${mul === 0.5 ? '½' : mul}`;
+
+/** Moltiplica i numeri di un testo, lasciando il resto: "9 m, volo 7,5 m" × 2 → "18 m, volo 15 m". */
+export const scaleText = (text, mul) => String(text ?? '').replace(/\d+(?:([.,])\d+)?/g, (n, sep) => {
+  const r = String(Math.round(Number(n.replace(',', '.')) * mul * 100) / 100);
+  return sep === '.' ? r : r.replace('.', ',');
+});
+
 /** Campi che un effetto può modificare: numeri, caratteristiche, valori calcolati e abilità. */
 export const MODDABLE = new Set(['number', 'stat', 'computed', 'skill']);
 
@@ -76,14 +90,16 @@ export class Engine {
     this.stack = new Set();
   }
 
-  /** Modifiche degli effetti attivi su un campo: [{ name, val }]. */
+  /** Modifiche degli effetti attivi su un campo: [{ id, name, val }], o { …, val: 0, mul } se lo moltiplica. */
   bonusInfo(key) {
     if (!this.bonuses) {
       this.bonuses = new Map();
       for (const e of activeEffects(this.values)) {
-        for (const m of effectMods(e)) {
+        // effetto pronto: contano le modifiche scritte nella scheda (aggiornate anche per quelli già attivi)
+        const src = (e.preset && this.system?.effects?.presets?.find((p) => p.id === e.preset)) || e;
+        for (const m of [...effectMods(src), ...effectMuls(src)]) {
           if (!this.bonuses.has(m.key)) this.bonuses.set(m.key, []);
-          this.bonuses.get(m.key).push({ id: e.id, name: String(e.name).trim(), val: m.val });
+          this.bonuses.get(m.key).push({ id: e.id, name: String(e.name).trim(), val: m.val || 0, ...(m.mul ? { mul: m.mul } : {}) });
         }
       }
     }
@@ -93,6 +109,11 @@ export class Engine {
   /** Somma delle modifiche degli effetti su un campo (0 se nessuna). */
   bonus(key) {
     return this.bonusInfo(key).reduce((s, x) => s + x.val, 0);
+  }
+
+  /** Prodotto delle moltiplicazioni degli effetti su un campo (1 se nessuna). */
+  factor(key) {
+    return this.bonusInfo(key).reduce((p, x) => p * (x.mul || 1), 1);
   }
 
   withBonus(f, v) {
@@ -185,6 +206,7 @@ export class Engine {
       case 'dots': return toNum(this.raw(f));
       case 'checkbox': return this.raw(f) ? 1 : 0;
       case 'image': return 0;
+      case 'text': { const k = this.factor(f.key); return k === 1 ? this.raw(f) ?? '' : scaleText(this.raw(f), k); }
       default: return this.raw(f) ?? '';
     }
   }
@@ -340,20 +362,36 @@ export function validateSystem(system) {
 // ---- privilegi ---------------------------------------------------------------
 export const RECHARGE = ['', 'Riposo breve', 'Riposo lungo', 'Alba', 'Altro'];
 export const MAX_USES = 99;
+/** Parti di un privilegio aperto, nell'ordine di base: usi (accanto al titolo), tabella dei contatori, descrizione, sotto-privilegi. */
+export const FEAT_PARTS = ['usi', 'contatori', 'testo', 'figli'];
+/** Ordine scelto per un privilegio: le parti che mancano (o un ordine non valido) seguono quello di base. */
+export const partsOf = (it) => {
+  const own = Array.isArray(it?.ordine) ? [...new Set(it.ordine)].filter((p) => FEAT_PARTS.includes(p)) : [];
+  return [...own, ...FEAT_PARTS.filter((p) => !own.includes(p))];
+};
+/** Le parti che un privilegio ha davvero, nel suo ordine. */
+export const shownParts = (it) => partsOf(it).filter((p) => ({
+  usi: !!it.usi || it.conta != null, contatori: !!it.contatori?.length, testo: !!String(it.testo || '').trim(), figli: !!it.figli?.length,
+})[p]);
 export const MAX_TALLY = 9999; // contatore senza massimo di un privilegio
 // dado legato agli usi (es. un'ispirazione d8, dadi superiorità d10): solo un'etichetta, niente tiri
 export const USE_DICE = ['', 'd4', 'd6', 'd8', 'd10', 'd12', 'd20'];
 /** Con cosa si usa un privilegio (per la sezione "Azioni disponibili"); '' = non è un'azione. */
 export const ACTION_TYPES = ['', 'Azione', 'Azione bonus', 'Reazione', 'Altro'];
 
-/** Contatore dentro un privilegio (es. Punti Stregoneria): max è un numero o una formula. */
+/**
+ * Contatore dentro un privilegio (es. Punti Stregoneria): max è un numero o una formula.
+ * Senza massimo è un conteggio libero: il numero sta in `conta`, e non c'è niente da recuperare.
+ */
 export function normalizeCounter(r = {}) {
+  const max = r.max === undefined || r.max === null ? '' : String(r.max).trim();
   return {
     nome: String(r.nome ?? ''),
-    max: r.max === undefined || r.max === null ? '' : String(r.max),
+    max,
     usati: Math.max(0, Math.floor(toNum(r.usati))),
-    ricarica: RECHARGE.includes(r.ricarica) ? r.ricarica : '',
+    ricarica: max && RECHARGE.includes(r.ricarica) ? r.ricarica : '',
     nota: String(r.nota ?? ''),
+    ...(max ? {} : { conta: Math.max(0, Math.min(MAX_TALLY, Math.floor(toNum(r.conta)))) }),
   };
 }
 
@@ -361,6 +399,7 @@ export function normalizeCounter(r = {}) {
  * Porta una voce di privilegio alla forma attuale:
  * { nome, testo, usi, usati, ricarica, azione, aperto, contatori: [...], figli: [...] }.
  * `conta` (solo se c'è): contatore senza massimo, al posto degli usi.
+ * `ordine` (solo se diverso da quello di base): in che ordine si vedono le sue parti (FEAT_PARTS).
  * Accetta anche le righe delle vecchie liste ({ nome, note, usi: "2/riposo lungo" }).
  * I sotto-privilegi senza stato salvato partono aperti.
  */
@@ -388,6 +427,8 @@ export function normalizeFeature(r = {}, depth = 0) {
   out.usi = Math.max(0, Math.min(MAX_USES, Math.floor(toNum(out.usi))));
   out.usati = Math.max(0, Math.min(out.usi, Math.floor(out.usati)));
   if (r.conta != null && r.conta !== '') { out.conta = Math.max(0, Math.min(MAX_TALLY, Math.floor(toNum(r.conta)))); out.usi = 0; out.usati = 0; out.ricarica = ''; out.dado = ''; }
+  const ordine = partsOf(r);
+  if (ordine.join() !== FEAT_PARTS.join()) out.ordine = [...ordine];
   return out;
 }
 
@@ -426,16 +467,59 @@ export function resetFeatureUses(system, values, recharges) {
   return changed;
 }
 
+// ---- attacchi collegati a un incantesimo (riga dell'attacco: `incantesimo` = nome) ----
+const sameName = (a, b) => { const x = String(a ?? '').trim().toLowerCase(); return !!x && x === String(b ?? '').trim().toLowerCase(); };
+/** Posizioni degli attacchi collegati a un incantesimo. */
+export const attacksOfSpell = (attacks, spell) => (Array.isArray(attacks) ? attacks : []).flatMap((r, i) => (sameName(r?.incantesimo, spell) ? [i] : []));
+/** Incantesimo rinominato: gli attacchi collegati lo seguono. null = niente da cambiare. */
+export const relinkAttacks = (attacks, from, to) => {
+  const name = String(to ?? '').trim();
+  if (!name || String(from ?? '').trim() === name || !attacksOfSpell(attacks, from).length) return null;
+  return attacks.map((r) => (sameName(r?.incantesimo, from) ? { ...r, incantesimo: name } : r));
+};
+/** Liste di incantesimi della scheda (per classe e a cariche). */
+export const spellLists = (system) => (system?.sections || []).flatMap((s) => s.fields || []).filter((f) => f.type === 'list' && (f.charges || /^incantesimi(_\d)?$/.test(f.key)));
+
+// ---- incantesimi a cariche: liste con `charges` = { used, max, recharge } (nomi delle colonne) ----
+/** Cariche di una riga: { max, used, left, recharge }. */
+export function chargesOf(f, row) {
+  const { used, max, recharge } = f.charges;
+  const tot = Math.max(0, Math.min(MAX_USES, Math.floor(toNum(row?.[max]))));
+  const u = Math.max(0, Math.min(tot, Math.floor(toNum(row?.[used]))));
+  return { max: tot, used: u, left: tot - u, recharge: String(row?.[recharge] || '') };
+}
+/** Liste a cariche della scheda; con `options` solo quelle accese dalle impostazioni. */
+export const chargeLists = (system, options) => (system?.sections || [])
+  .filter((s) => !s.option || !options || options[s.option])
+  .flatMap((s) => s.fields || []).filter((f) => f.type === 'list' && f.charges);
+/** Recupera le cariche con una delle ricariche indicate. Restituisce le chiavi modificate. */
+export function resetCharges(system, values, recharges, options) {
+  const changed = {};
+  for (const f of chargeLists(system, options)) {
+    const rows = Array.isArray(values[f.key]) ? values[f.key] : [];
+    const back = (r) => { const c = chargesOf(f, r); return c.used > 0 && recharges.includes(c.recharge); };
+    if (rows.some(back)) changed[f.key] = rows.map((r) => (back(r) ? { ...r, [f.charges.used]: 0 } : r));
+  }
+  return changed;
+}
+/** C'è qualcosa (privilegio, contatore o incantesimo a cariche) che si recupera all'alba? */
+export function hasDawn(system, values, options) {
+  const feat = (r) => { const n = normalizeFeature(r); return n.ricarica === 'Alba' || n.contatori.some((c) => c.ricarica === 'Alba') || n.figli.some(feat); };
+  return allFields(system).some((f) => f.type === 'features' && !f.variant && Array.isArray(values[f.key]) && values[f.key].some(feat))
+    || chargeLists(system, options).some((f) => (Array.isArray(values[f.key]) ? values[f.key] : []).some((r) => chargesOf(f, r).recharge === 'Alba'));
+}
+
 /**
- * Applica un riposo ("breve" o "lungo"):
+ * Applica un riposo ("breve" o "lungo") oppure l'alba ("alba": solo ciò che si ricarica all'alba):
  *  - le regole del modello (system.rests[kind]): ogni regola, se la sua
  *    condizione "if" è vera, riporta al valore iniziale i campi in "reset"
  *    (es. gli slot del Warlock con il riposo breve, i PF con il lungo);
- *  - gli usi e i contatori dei privilegi con la ricarica corrispondente.
+ *  - gli usi e i contatori dei privilegi e le cariche degli incantesimi con la ricarica corrispondente
+ *    (`options` = opzioni del personaggio: le sezioni spente non si toccano).
  * Restituisce { changes: { chiave: valore | undefined }, labels: [cosa è stato recuperato] }.
  * undefined = torna al valore iniziale.
  */
-export function applyRest(system, values, kind) {
+export function applyRest(system, values, kind, options) {
   const engine = new Engine(system, values);
   const changes = {};
   const labels = [];
@@ -456,9 +540,11 @@ export function applyRest(system, values, kind) {
     }
     if (touched.length && rule.label && !labels.includes(rule.label)) labels.push(rule.label);
   }
-  const recharges = kind === 'lungo' ? ['Riposo breve', 'Riposo lungo'] : ['Riposo breve'];
+  const recharges = kind === 'alba' ? ['Alba'] : kind === 'lungo' ? ['Riposo breve', 'Riposo lungo'] : ['Riposo breve'];
   const feats = resetFeatureUses(system, values, recharges);
   if (Object.keys(feats).length) { Object.assign(changes, feats); labels.push('usi dei privilegi'); }
+  const charged = resetCharges(system, values, recharges, options);
+  if (Object.keys(charged).length) { Object.assign(changes, charged); labels.push('cariche degli incantesimi'); }
   return { changes, labels };
 }
 

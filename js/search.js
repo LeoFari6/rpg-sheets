@@ -42,7 +42,7 @@ export function searchTargets(root) {
     add(input ? input.value.trim() : textOf(cell), tr, rowKind(tr));
   });
   // privilegi, voci del diario, schede di appunti
-  root.querySelectorAll('.feat-toggle > span:not(.feat-count)').forEach((s) => add(textOf(s), s.closest('.feat-child, .feat') || s, s.closest('.journal') ? 'note' : 'feat'));
+  root.querySelectorAll('.feat-toggle > span:not(.feat-title), .feat-title > span').forEach((s) => add(textOf(s), s.closest('.feat-child, .feat') || s, s.closest('.journal') ? 'note' : 'feat'));
   // abilità e tiri salvezza
   root.querySelectorAll('.skill-name').forEach((s) => add((s.firstChild?.nodeType === 3 ? s.firstChild.textContent : textOf(s)).trim(), s.closest('.f') || s, 'skill'));
   // campi (classe armatura, livello, punti ferita…)

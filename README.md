@@ -63,10 +63,14 @@ doesn't ask you to create an account. It works offline too.
   and notes. Values are calculated automatically, but you can always type them in yourself.
 - **At the table**: HP with temporary hit points (drag the bar or use + and −), conditions,
   concentration with a saving throw reminder, spell slots used up when you cast a spell,
-  short and long rests, optional timed effects in rounds (with favourites you can reuse)
+  short and long rests, effects from a menu (ready-made, your favourites or a new one)
   and an Undo button.
 - **Resources and actions**: spell slots, feature uses, spells and attacks you can use
   this turn, all in one place. Tap one to jump to it in the sheet.
+- **Linked attacks and spells**: if a spell is also an attack, casting it takes you
+  straight to the dice to roll.
+- **Formulas**: write `1d8 + @for_mod` in the damage field and the value stays up to date.
+  There's a guide in the settings.
 - **Quick to use**: search the sheet by name and lock it to avoid accidental edits.
 - **Levels**: level up or down with a summary of what changes. Multiclassing is supported too.
 - **Game notes**: notes, session journal, images, tables and audio files.

@@ -286,3 +286,70 @@ export function formatValue(v, signed = false) {
   const s = String(n).replace('.', ',');
   return signed && n > 0 ? `+${s}` : s.replace('-', '−');
 }
+
+// ---- formule dentro un testo (es. danni "1d8 + @for_mod fuoco") -------------------
+// posizione dopo la parentesi che chiude quella in `i`, oppure -1
+const closing = (s, i) => {
+  for (let k = i, n = 0; k < s.length; k++) {
+    if (s[k] === '(') n++;
+    else if (s[k] === ')' && --n === 0) return k + 1;
+  }
+  return -1;
+};
+// dove finisce il pezzo calcolabile che parte da `i`: @campo, funzione(…), (…) o un numero; -1 = non lo è
+const termEnd = (s, i) => {
+  const rest = s.slice(i);
+  let m = REF_RE.exec(rest);
+  if (m) return i + m[0].length;
+  if (s[i] === '(') return closing(s, i);
+  if ((m = ID_RE.exec(rest))) return Object.hasOwn(FUNCTIONS, m[0].toLowerCase()) && s[i + m[0].length] === '(' ? closing(s, i + m[0].length) : -1;
+  m = NUM_RE.exec(rest);
+  return m && !/\w/.test(s[i + m[0].length] || '') ? i + m[0].length : -1; // "2" sì, "2d6" no
+};
+// somma i numeri fissi di una fila di dadi e numeri: "1d20+3+4" → "1d20+7"
+const TERM = String.raw`(?:\d*d\d+|\d+(?:\.\d+)?)(?![\w.])`;
+const SUM_RE = new RegExp(String.raw`(^|[^\w.,+-])([+-]?)(\s*)(${TERM}(?:\s*[+-]\s*${TERM})+)`, 'gi');
+const foldSums = (text) => text.replace(SUM_RE, (all, before, sign, gap, body) => {
+  const terms = [...(sign + body).matchAll(/([+-]?)\s*(\d*d\d+|\d+(?:\.\d+)?)/gi)].map((m) => ({ neg: m[1] === '-', v: m[2] }));
+  const nums = terms.filter((x) => !/d/i.test(x.v));
+  if (nums.length < 2) return all;
+  const tot = Math.round(nums.reduce((a, x) => a + (x.neg ? -1 : 1) * Number(x.v), 0) * 100) / 100;
+  const out = terms.filter((x) => /d/i.test(x.v) || x === nums[0]).map((x) => (x === nums[0] ? { neg: tot < 0, v: String(Math.abs(tot)) } : x));
+  const sp = /\s[+-]\s/.test(body) ? ' ' : '';
+  return before + out.map((x, k) => (k ? `${sp}${x.neg ? '-' : '+'}${sp}` : x.neg ? '-' : sign ? '+' : gap) + x.v).join('');
+});
+/**
+ * Testo con formule: calcola i pezzi con @ e lascia com'è tutto il resto (dadi, parole).
+ * "1d20 + @comp + @des_mod" → "1d20 + 6". Restituisce { ok, value, live, error }; live = ci sono formule.
+ */
+export function calcText(text, resolve) {
+  const s = String(text ?? '');
+  if (!/@[a-zA-Z_]/.test(s)) return { ok: true, value: s, live: false };
+  let out = '';
+  let i = 0;
+  while (i < s.length) {
+    let end = termEnd(s, i);
+    if (end > 0) {
+      for (let m; (m = /^\s*[*/%]\s*/.exec(s.slice(end)));) { // moltiplicazioni e divisioni attaccate
+        const next = termEnd(s, end + m[0].length);
+        if (next < 0) break;
+        end = next;
+      }
+      const expr = s.slice(i, end);
+      const prose = s[i] === '(' && syntaxError(expr); // parentesi di testo, es. "(a due mani 1d10 + @for_mod)"
+      if (!prose && expr.includes('@')) {
+        try {
+          const v = evaluate(compile(expr), { resolve });
+          out += typeof v === 'string' ? v : String(Math.round(toNum(v) * 100) / 100);
+        } catch (e) { return { ok: false, value: s, live: true, error: e.message }; }
+        i = end;
+        continue;
+      }
+    }
+    const word = /^\w+/.exec(s.slice(i)); // parole e dadi interi, per non ripartire a metà
+    out += word ? word[0] : s[i];
+    i += word ? word[0].length : 1;
+  }
+  out = out.replace(/([+-])(\s*)-(?=\d)/g, (_, a, sp) => (a === '+' ? '-' : '+') + sp); // "+ -1" → "- 1"
+  return { ok: true, value: foldSums(out), live: true };
+}

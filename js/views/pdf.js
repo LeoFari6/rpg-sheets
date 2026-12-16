@@ -1,14 +1,20 @@
 // Lettore dei PDF caricati: una pagina alla volta, da sfogliare con le frecce,
-// col dito (scorrendo di lato), con la tastiera o col cursore in basso; zoom con i pulsanti
-// o con due dita; ricerca delle parole nel testo. Ricorda la pagina a cui si è arrivati.
+// col dito (scorrendo di lato), con la tastiera o col cursore in basso; zoom con i pulsanti,
+// col pizzico (schermo o trackpad), con Ctrl/⌘+rotella o col doppio tocco, sempre attorno al punto
+// indicato; ricerca delle parole nel testo. Ricorda la pagina a cui si è arrivati.
 // Si apre dalla home o da una scheda (allora "indietro" torna alla scheda).
 import { h, icon, modal, toast, pickFile } from '../ui.js';
 import { t } from '../i18n.js';
 import { getPdf, getPdfFile, updatePdf, openDocument, closeDocument, listPdfs, addPdf, fmtSize, ensureThumb } from '../pdfs.js';
 
 const ZOOM_MIN = 0.25; // sotto il 100% la pagina intera sta nello schermo anche se è lunga
-const ZOOM_MAX = 4;
+const ZOOM_MAX = 5;
+const ZOOM_TAP = 2; // doppio tocco: quanto ingrandisce
 const MAX_WIDTH = 920; // su schermi larghi la pagina non diventa enorme
+
+// pixel di una tela: oltre un certo limite i telefoni non la disegnano, quindi con lo zoom alto
+// si scende un po' di densità invece di lasciare la pagina bianca
+const MAX_PIXELS = globalThis.matchMedia?.('(pointer: coarse)').matches ? 16e6 : 36e6;
 
 // dove cade la lettera n in una riga, come frazione della sua larghezza (misurata con un
 // carattere simile: le lettere non sono tutte larghe uguali)
@@ -64,12 +70,16 @@ export async function renderPdf(root, id, back = '') {
   let zoom = 1;
   let task = null; // disegno in corso (si annulla se si cambia pagina)
   let vpNow = null; // misure della pagina disegnata (per i riquadri della ricerca)
+  let fitPage = false; // "pagina intera": lo zoom segue l'altezza dello schermo
 
-  const sheet = h('div', { class: 'pdfv-page' });
-  const stage = h('div', { class: 'pdfv-stage' }, h('p', { class: 'muted pdfv-wait' }, t('Apro il PDF…')));
+  // stage = riquadro che scorre (in su, in giù e di lato); leaf = il foglio, grande quanto dice lo zoom
+  const leaf = h('div', { class: 'pdfv-sheet' });
+  const sheet = h('div', { class: 'pdfv-page' }, leaf);
+  const stage = h('div', { class: 'pdfv-stage', tabindex: '-1' },
+    h('div', { class: 'muted pdfv-wait' }, h('span', { class: 'pdfv-spin', 'aria-hidden': 'true' }), h('span', {}, t('Apro il PDF…'))));
   const label = h('button', { type: 'button', class: 'pdfv-num', title: t('Vai alla pagina…'), onclick: () => askPage() });
   const slider = h('input', { type: 'range', class: 'pdfv-slider', min: 1, max: 1, value: 1, 'aria-label': t('Pagina'),
-    oninput: (e) => { label.textContent = `${e.target.value} / ${doc?.numPages || '?'}`; },
+    oninput: (e) => { label.textContent = `${e.target.value} / ${doc?.numPages || '?'}`; fillSlider(); },
     onchange: (e) => go(Number(e.target.value)) });
   const prev = h('button', { type: 'button', class: 'btn ghost sq pdfv-nav', title: t('Pagina precedente'), 'aria-label': t('Pagina precedente'), onclick: () => go(page - 1) }, icon('back'));
   const next = h('button', { type: 'button', class: 'btn ghost sq pdfv-nav', title: t('Pagina successiva'), 'aria-label': t('Pagina successiva'), onclick: () => go(page + 1) }, icon('fwd'));
@@ -77,8 +87,10 @@ export async function renderPdf(root, id, back = '') {
     onclick: () => setZoom(zoom * (dir > 0 ? 1.25 : 0.8)) }, icon(dir > 0 ? 'zoomin' : 'zoomout'));
   const zoomOut = zoomBtn(-1);
   const zoomIn = zoomBtn(1);
-  // percentuale dello zoom: un tocco torna alla larghezza dello schermo
-  const zoomLbl = h('button', { type: 'button', class: 'pdfv-zoom', title: t('Torna al 100%'), onclick: () => setZoom(1) }, '100%');
+  // percentuale dello zoom: un tocco passa dalla larghezza dello schermo alla pagina intera e viceversa
+  const zoomLbl = h('button', { type: 'button', class: 'pdfv-zoom', onclick: () => (fitPage || zoom !== 1 ? setZoom(1) : showWhole()) }, '100%');
+  // la parte già letta del cursore è colorata
+  const fillSlider = () => slider.style.setProperty('--done', `${slider.max > 1 ? ((slider.value - 1) / (slider.max - 1)) * 100 : 100}%`);
 
   // ---- barra della ricerca (sotto la barra in alto) ----
   const findInput = h('input', { class: 'input pdfv-find-input', type: 'search', placeholder: t('Cerca nel PDF'), 'aria-label': t('Cerca nel PDF'), enterkeyhint: 'search' });
@@ -92,38 +104,77 @@ export async function renderPdf(root, id, back = '') {
   const header = h('header', { class: 'topbar pdfv-top' },
     h('a', { href: backHref, class: 'btn ghost sq', title: t('Indietro'), 'aria-label': t('Indietro') }, icon('back')),
     h('h1', { class: 'pdfv-title' }, info.name),
-    h('div', { class: 'topbar-actions' }, findBtn, zoomOut, zoomLbl, zoomIn),
+    h('div', { class: 'topbar-actions' }, findBtn),
     findBar);
-  const bar = h('nav', { class: 'pdfv-bar' }, prev, slider, label, next);
-  root.append(header, h('main', { class: 'pdfv' }, stage), bar);
+  const bar = h('nav', { class: 'pdfv-bar', 'aria-label': t('Comandi del PDF') },
+    slider,
+    h('div', { class: 'pdfv-group' }, prev, label, next),
+    h('div', { class: 'pdfv-group pdfv-zooms' }, zoomOut, zoomLbl, zoomIn));
+  const shell = h('div', { class: 'pdfv-shell' }, h('main', { class: 'pdfv' }, stage), header, bar);
+  root.append(shell);
+  // il foglio passa sotto le due barre: lo spazio in alto e in basso segue la loro altezza
+  const measureBars = () => {
+    shell.style.setProperty('--pdfv-top', `${header.offsetHeight}px`);
+    shell.style.setProperty('--pdfv-bottom', `${Math.max(0, shell.clientHeight - bar.offsetTop)}px`);
+  };
+  // un tocco sulla pagina nasconde le barre (resta solo il PDF), un altro le riporta
+  const setBare = (on) => shell.classList.toggle('bare', on);
 
-  // ---- disegno della pagina ----
-  const draw = async () => {
+  // ---- misure e disegno della pagina ----
+  let base = null; // misure della pagina mostrata, a grandezza naturale
+  const fitWidth = () => {
+    const cs = getComputedStyle(sheet);
+    return Math.max(80, Math.min(stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), MAX_WIDTH));
+  };
+  const wholeZoom = () => {
+    const cs = getComputedStyle(sheet);
+    const room = stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+    return clampZoom(Math.min(1, room / (base.height * (fitWidth() / base.width))));
+  };
+  const clampZoom = (z) => Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z));
+  // dà subito al foglio la grandezza giusta: la tela già disegnata si stira, poi draw() la rifà nitida
+  const size = () => {
+    if (!base) return;
+    if (fitPage) zoom = wholeZoom();
+    const w = fitWidth() * zoom;
+    leaf.style.width = `${w}px`;
+    leaf.style.height = `${(w * base.height) / base.width}px`;
+    zoomLbl.textContent = `${Math.round(zoom * 100)}%`;
+    zoomLbl.title = fitPage || zoom !== 1 ? t('Adatta alla larghezza') : t('Pagina intera');
+    zoomLbl.setAttribute('aria-label', `${zoomLbl.textContent} · ${zoomLbl.title}`);
+    zoomOut.disabled = zoom <= ZOOM_MIN + 0.001;
+    zoomIn.disabled = zoom >= ZOOM_MAX - 0.001;
+    shell.classList.toggle('can-pan', stage.scrollWidth > stage.clientWidth + 1 || stage.scrollHeight > stage.clientHeight + 1);
+  };
+  const draw = async (turn = 0) => {
     if (!doc) return;
+    clearTimeout(drawTimer);
     task?.cancel();
     const drawing = page;
     const p = await doc.getPage(page);
-    const base = p.getViewport({ scale: 1 });
-    const width = Math.max(80, Math.min(stage.clientWidth - 16, MAX_WIDTH) * zoom);
-    const vp = p.getViewport({ scale: width / base.width });
-    const dpr = Math.min(window.devicePixelRatio || 1, 3);
-    // tela nuova a ogni pagina: quella vecchia resta visibile finché la nuova non è pronta
-    const cv = h('canvas', { class: 'pdfv-canvas' });
-    cv.width = Math.floor(vp.width * dpr);
-    cv.height = Math.floor(vp.height * dpr);
-    cv.style.width = `${Math.floor(vp.width)}px`;
-    cv.style.height = `${Math.floor(vp.height)}px`;
-    task = p.render({ canvasContext: cv.getContext('2d'), viewport: vp, transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null });
-    try { await task.promise; } catch (e) { if (e?.name === 'RenderingCancelledException') return; throw e; }
     if (drawing !== page) return;
+    const b = p.getViewport({ scale: 1 });
+    if (turn || !base) { base = b; if (fitPage) zoom = wholeZoom(); }
+    const vp = p.getViewport({ scale: (fitWidth() * zoom) / b.width });
+    const ratio = Math.min(window.devicePixelRatio || 1, 3, Math.sqrt(MAX_PIXELS / (vp.width * vp.height)));
+    // tela nuova a ogni disegno: quella vecchia resta visibile finché la nuova non è pronta
+    const cv = h('canvas', { class: `pdfv-canvas${turn ? ` turn-${turn > 0 ? 'next' : 'prev'}` : ''}` });
+    cv.width = Math.max(1, Math.floor(vp.width * ratio));
+    cv.height = Math.max(1, Math.floor(vp.height * ratio));
+    task?.cancel();
+    const mine = task = p.render({ canvasContext: cv.getContext('2d'), viewport: vp, transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : null });
+    try { await mine.promise; } catch (e) { if (e?.name === 'RenderingCancelledException') return; throw e; }
+    if (drawing !== page || mine !== task) return;
     vpNow = vp;
-    sheet.style.transform = '';
-    sheet.replaceChildren(h('div', { class: 'pdfv-sheet' }, cv, marks()));
-    sheet.classList.toggle('zoomed', zoom > 1.01);
+    leaf.replaceChildren(cv, marks());
+    size();
   };
+  let drawTimer = 0;
+  const drawSoon = () => { clearTimeout(drawTimer); drawTimer = setTimeout(() => draw().catch((e) => toast(e.message, 'error')), 160); };
   const show = () => {
     label.textContent = `${page} / ${doc.numPages}`;
     slider.value = page;
+    fillSlider();
     prev.disabled = page <= 1;
     next.disabled = page >= doc.numPages;
   };
@@ -132,21 +183,40 @@ export async function renderPdf(root, id, back = '') {
     if (!doc) return Promise.resolve();
     const to = Math.max(1, Math.min(doc.numPages, Math.round(n) || 1));
     if (to === page) { show(); return Promise.resolve(); }
+    const turn = to > page ? 1 : -1;
     page = to;
     show();
-    if (!keepScroll) { stage.scrollTo({ top: 0, left: 0 }); window.scrollTo(0, 0); }
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => updatePdf(id, { page, opened: Date.now() }).catch(() => {}), 400);
-    return draw().catch((e) => toast(e.message, 'error'));
+    return draw(turn).then(() => { if (!keepScroll && page === to) stage.scrollTo({ top: 0, left: 0 }); }).catch((e) => toast(e.message, 'error'));
   };
-  const setZoom = (z) => {
-    zoom = Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z));
-    if (Math.abs(zoom - 1) < 0.03) zoom = 1;
-    zoomLbl.textContent = `${Math.round(zoom * 100)}%`;
-    zoomOut.disabled = zoom <= ZOOM_MIN + 0.001;
-    zoomIn.disabled = zoom >= ZOOM_MAX - 0.001;
-    return draw().catch((e) => toast(e.message, 'error'));
+  // ---- zoom attorno a un punto ----
+  // punto dello schermo → punto del foglio (frazioni 0–1), e il contrario spostando lo scorrimento:
+  // così quello che sta sotto le dita o il puntatore resta fermo mentre la pagina cresce
+  const spotAt = (x, y) => {
+    const b = leaf.getBoundingClientRect();
+    return { fx: (x - b.left) / (b.width || 1), fy: (y - b.top) / (b.height || 1) };
   };
+  const keepSpot = ({ fx, fy }, x, y) => {
+    const b = leaf.getBoundingClientRect();
+    stage.scrollLeft += b.left + fx * b.width - x;
+    stage.scrollTop += b.top + fy * b.height - y;
+  };
+  const middle = () => { const b = stage.getBoundingClientRect(); return [b.left + stage.clientWidth / 2, b.top + stage.clientHeight / 2]; };
+  const setZoom = (z, x, y, spot) => {
+    if (!base) return;
+    if (x === undefined) [x, y] = middle();
+    const at = spot || spotAt(x, y);
+    fitPage = false;
+    zoom = clampZoom(z);
+    if (!spot && Math.abs(zoom - 1) < 0.015) zoom = 1;
+    size();
+    keepSpot(at, x, y);
+    drawSoon();
+  };
+  const showWhole = () => { if (!base) return; fitPage = true; size(); stage.scrollTo({ top: 0, left: 0 }); drawSoon(); };
+  // doppio tocco o doppio clic: ingrandisce lì, o torna alla larghezza dello schermo
+  const tapZoom = (x, y) => setZoom(zoom > 1.05 ? 1 : ZOOM_TAP, x, y);
   const askPage = async () => {
     if (!doc) return;
     const input = h('input', { class: 'input num', type: 'number', inputmode: 'numeric', min: 1, max: doc.numPages, value: page });
@@ -188,6 +258,7 @@ export async function renderPdf(root, id, back = '') {
     const layer = h('div', { class: 'pdfv-marks' });
     const txt = texts.get(page);
     if (!vpNow || !hits.length || !txt) return layer;
+    const { width: W, height: H } = vpNow;
     hits.forEach((hit, i) => {
       if (hit.page !== page) return;
       for (const { start, end, item } of txt.items) {
@@ -203,7 +274,8 @@ export async function renderPdf(root, id, back = '') {
         const r = [...pt(x + w * a, y - hgt * 0.2), ...pt(x + w * b, y + hgt * 0.95)];
         layer.append(h('span', {
           class: `pdfv-mark${i === cur ? ' cur' : ''}`,
-          style: `left:${Math.min(r[0], r[2])}px;top:${Math.min(r[1], r[3])}px;width:${Math.abs(r[2] - r[0])}px;height:${Math.abs(r[3] - r[1])}px`,
+          // in percentuale: seguono il foglio anche mentre si ingrandisce
+          style: `left:${(Math.min(r[0], r[2]) / W) * 100}%;top:${(Math.min(r[1], r[3]) / H) * 100}%;width:${(Math.abs(r[2] - r[0]) / W) * 100}%;height:${(Math.abs(r[3] - r[1]) / H) * 100}%`,
         }));
       }
     });
@@ -273,6 +345,7 @@ export async function renderPdf(root, id, back = '') {
   });
   const toggleFind = (open = findBar.hidden) => {
     findBar.hidden = !open;
+    if (open) setBare(false);
     findBtn.classList.toggle('on', open);
     if (open) { findInput.focus(); findInput.select(); return; }
     searchId++; hits = []; cur = -1; searched = ''; findInput.value = ''; findInfo.textContent = '';
@@ -280,36 +353,100 @@ export async function renderPdf(root, id, back = '') {
     refreshMarks();
   };
 
-  // ---- gesti: scorrere di lato per cambiare pagina, due dita per lo zoom ----
+  // ---- gesti sullo schermo: pizzico, scorrere di lato per cambiare pagina, tocco e doppio tocco ----
   let touch = null;
+  let lastTouch = 0; // i telefoni mandano anche clic finti dopo un tocco: si ignorano
+  let tapTimer = 0;
+  let lastTap = null;
+  const two = (e) => {
+    const [a, b] = e.touches;
+    return { d: Math.max(1, Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY)), x: (a.clientX + b.clientX) / 2, y: (a.clientY + b.clientY) / 2 };
+  };
   stage.addEventListener('touchstart', (e) => {
-    if (e.touches.length === 2) {
-      const [a, b] = e.touches;
-      touch = { pinch: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), z0: zoom, scale: 1 };
-    } else if (e.touches.length === 1 && !touch?.pinch) {
+    if (e.touches.length === 2 && base) {
+      const m = two(e);
+      clearTimeout(tapTimer); lastTap = null;
+      touch = { pinch: m.d, z0: zoom, spot: spotAt(m.x, m.y) };
+    } else if (e.touches.length === 1) {
       touch = { x: e.touches[0].clientX, y: e.touches[0].clientY, sx: stage.scrollLeft, t: Date.now() };
     }
   }, { passive: true });
+  // le due dita possono anche spostarsi insieme: la pagina le segue
   stage.addEventListener('touchmove', (e) => {
     if (!touch?.pinch || e.touches.length !== 2) return;
-    const [a, b] = e.touches;
-    touch.scale = Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / touch.pinch;
-    sheet.style.transform = `scale(${Math.max(ZOOM_MIN / touch.z0, Math.min(ZOOM_MAX / touch.z0, touch.scale))})`;
-  }, { passive: true });
-  stage.addEventListener('touchend', (e) => {
+    if (e.cancelable) e.preventDefault();
+    const m = two(e);
+    setZoom(touch.z0 * (m.d / touch.pinch), m.x, m.y, touch.spot);
+  }, { passive: false });
+  const endTouch = (e) => {
+    lastTouch = Date.now();
     if (!touch) return;
-    if (touch.pinch) {
-      if (e.touches.length === 0) { const z = touch.z0 * touch.scale; touch = null; setZoom(z); }
+    if (touch.pinch) { // finito il pizzico: un dito rimasto giù non deve cambiare pagina
+      if (e.touches.length < 2) { touch = null; if (Math.abs(zoom - 1) < 0.04) setZoom(1); }
       return;
     }
-    const tc = e.changedTouches[0];
-    const dx = tc.clientX - touch.x;
-    const dy = tc.clientY - touch.y;
-    // con la pagina ingrandita, si cambia pagina solo se non c'era altro da scorrere di lato
-    const atEdge = zoom <= 1.01 || (dx < 0 ? stage.scrollLeft + stage.clientWidth >= stage.scrollWidth - 2 : stage.scrollLeft <= 0) && touch.sx === stage.scrollLeft;
-    if (atEdge && Math.abs(dx) > 60 && Math.abs(dy) < Math.abs(dx) * 0.6 && Date.now() - touch.t < 800) go(page + (dx < 0 ? 1 : -1));
+    const { x, y, sx, t: t0 } = touch;
     touch = null;
+    if (e.type === 'touchcancel') return; // era uno scorrimento
+    const tc = e.changedTouches[0];
+    const dx = tc.clientX - x;
+    const dy = tc.clientY - y;
+    const ms = Date.now() - t0;
+    if (Math.hypot(dx, dy) < 10 && ms < 300) {
+      if (lastTap && Date.now() - lastTap.t < 300 && Math.hypot(tc.clientX - lastTap.x, tc.clientY - lastTap.y) < 40) {
+        clearTimeout(tapTimer); lastTap = null;
+        tapZoom(tc.clientX, tc.clientY);
+      } else {
+        lastTap = { x: tc.clientX, y: tc.clientY, t: Date.now() };
+        tapTimer = setTimeout(() => { lastTap = null; if (findBar.hidden) setBare(!shell.classList.contains('bare')); }, 300);
+      }
+      return;
+    }
+    // con la pagina ingrandita, si cambia pagina solo se non c'era altro da scorrere di lato
+    const atEdge = stage.scrollWidth <= stage.clientWidth + 1
+      || ((dx < 0 ? stage.scrollLeft + stage.clientWidth >= stage.scrollWidth - 2 : stage.scrollLeft <= 1) && Math.abs(sx - stage.scrollLeft) < 2);
+    if (atEdge && Math.abs(dx) > 60 && Math.abs(dy) < Math.abs(dx) * 0.6 && ms < 800) go(page + (dx < 0 ? 1 : -1));
+  };
+  stage.addEventListener('touchend', endTouch);
+  stage.addEventListener('touchcancel', endTouch);
+
+  // ---- computer: pizzico sul trackpad (arriva come Ctrl+rotella), Ctrl/⌘+rotella, trascinamento ----
+  shell.addEventListener('wheel', (e) => {
+    if (!e.ctrlKey && !e.metaKey) return;
+    e.preventDefault(); // altrimenti il browser ingrandisce tutta l'app
+    const d = Math.max(-25, Math.min(25, e.deltaY * (e.deltaMode ? 16 : 1)));
+    setZoom(zoom * Math.exp(-d * 0.01), e.clientX, e.clientY);
+  }, { passive: false });
+  // Safari sul Mac usa eventi suoi per il pizzico (sul telefono bastano quelli delle dita)
+  let gesture = null;
+  shell.addEventListener('gesturestart', (e) => {
+    e.preventDefault();
+    gesture = touch || !base ? null : { z0: zoom, spot: spotAt(e.clientX, e.clientY) };
+  }, { passive: false });
+  shell.addEventListener('gesturechange', (e) => {
+    e.preventDefault();
+    if (gesture && !touch) setZoom(gesture.z0 * e.scale, e.clientX, e.clientY, gesture.spot);
+  }, { passive: false });
+  shell.addEventListener('gestureend', (e) => { e.preventDefault(); gesture = null; }, { passive: false });
+  // col mouse la pagina ingrandita si prende e si sposta
+  let drag = null;
+  stage.addEventListener('pointerdown', (e) => {
+    const b = stage.getBoundingClientRect();
+    if (e.pointerType !== 'mouse' || e.button !== 0 || !shell.classList.contains('can-pan')) return;
+    if (e.clientX - b.left >= stage.clientWidth || e.clientY - b.top >= stage.clientHeight) return; // barre di scorrimento
+    drag = { x: e.clientX, y: e.clientY, l: stage.scrollLeft, t: stage.scrollTop };
+    stage.setPointerCapture(e.pointerId);
+    shell.classList.add('panning');
   });
+  stage.addEventListener('pointermove', (e) => {
+    if (!drag) return;
+    stage.scrollLeft = drag.l - (e.clientX - drag.x);
+    stage.scrollTop = drag.t - (e.clientY - drag.y);
+  });
+  const endDrag = () => { drag = null; shell.classList.remove('panning'); };
+  stage.addEventListener('pointerup', endDrag);
+  stage.addEventListener('pointercancel', endDrag);
+  stage.addEventListener('dblclick', (e) => { if (Date.now() - lastTouch > 800) tapZoom(e.clientX, e.clientY); });
 
   // tastiera: frecce e pagina su/giù, Ctrl/⌘+F per cercare (si toglie da sola lasciando il lettore)
   const onKey = (e) => {
@@ -318,18 +455,27 @@ export async function renderPdf(root, id, back = '') {
     if (e.target.closest?.('input, textarea, dialog')) return;
     if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); go(page + 1); }
     if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(page - 1); }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === '+' || e.key === '=') setZoom(zoom * 1.25);
     if (e.key === '-') setZoom(zoom * 0.8);
+    if (e.key === '0') setZoom(1);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); stage.scrollBy({ top: e.key === 'ArrowDown' ? 80 : -80 }); }
+    if (e.key === ' ' && !e.target.closest?.('button, a')) { e.preventDefault(); stage.scrollBy({ top: stage.clientHeight * (e.shiftKey ? -0.8 : 0.8), behavior: 'smooth' }); }
   };
   document.addEventListener('keydown', onKey);
-  // girando il telefono o allargando la finestra la pagina si ridisegna alla nuova larghezza
-  let w = 0;
+  // girando il telefono o allargando la finestra la pagina si adatta e si ridisegna
+  let dims = '';
   const ro = new ResizeObserver(() => {
     if (!stage.isConnected) { ro.disconnect(); return; }
-    if (Math.abs(stage.clientWidth - w) < 2) return;
-    w = stage.clientWidth;
-    draw().catch(() => {});
+    measureBars();
+    const now = `${stage.clientWidth}x${fitPage ? stage.clientHeight : 0}`;
+    if (now === dims) return;
+    dims = now;
+    size();
+    drawSoon();
   });
+  measureBars();
+  for (const el of [header, bar]) ro.observe(el);
 
   // ---- apertura ----
   try {
@@ -337,7 +483,7 @@ export async function renderPdf(root, id, back = '') {
     if (!file) throw new Error(t('Il file del PDF non c\'è più in questo browser.'));
     doc = await openDocument(file);
   } catch (e) {
-    stage.replaceChildren(h('p', { class: 'muted pdfv-wait' }, e.message || t('Il PDF non si apre.')));
+    stage.replaceChildren(h('div', { class: 'muted pdfv-wait' }, icon('alert'), h('span', {}, e.message || t('Il PDF non si apre.'))));
     return;
   }
   if (!stage.isConnected) { closeDocument(doc); return; } // si è già tornati indietro
@@ -345,9 +491,10 @@ export async function renderPdf(root, id, back = '') {
   slider.max = doc.numPages;
   stage.replaceChildren(sheet);
   show();
-  w = stage.clientWidth;
+  dims = `${stage.clientWidth}x0`;
   await draw().catch((e) => toast(e.message, 'error'));
   ro.observe(stage);
+  stage.focus({ preventScroll: true });
   updatePdf(id, { opened: Date.now(), pages: doc.numPages }).catch(() => {});
   // lasciando il lettore si libera la memoria del documento
   const leave = () => setTimeout(() => { if (!stage.isConnected) { searchId++; closeDocument(doc); removeEventListener('hashchange', leave); } }, 0);

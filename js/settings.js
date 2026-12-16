@@ -1,6 +1,6 @@
 // Impostazioni: righe con interruttore usate nella home (impostazioni generali),
 // nella scheda (generali + del personaggio) e alla creazione di un personaggio D&D.
-import { h, icon, modal, confirmDialog } from './ui.js';
+import { h, icon, modal } from './ui.js';
 import { store } from './store.js';
 import { t, lang, setLang, LANGS } from './i18n.js';
 import { allFields, hasWeight, weightEnabled } from './engine.js';
@@ -9,6 +9,7 @@ import { keepAwake, awakeSupported, isPhone } from './device.js';
 import { BACKGROUNDS } from './backgrounds.js';
 import { storageSection } from './storage.js';
 import { conditionIcon, hasConditionIcon } from './conditions.js';
+import { formulaHelpButton } from './formula-help.js';
 import { hasCredits, openCredits, openLegal } from './credits.js';
 
 /** Riga con icona, titolo, spiegazione e interruttore. */
@@ -180,20 +181,9 @@ export function characterRows(sys, { get, setOpt, setValue, background = false, 
       text: t('Si attiva da sola a 0 PF, si toglie quando ti curi.'),
       on: !get().options.noAutoKO, onChange: (on) => setOpt('noAutoKO', !on),
     }) : null,
-    sys.status ? switchRow({
-      ico: conditionIcon(sys.effects?.icon) || conditionIcon('effetto'), title: t('Effetti'),
-      text: t(sys.effects?.settingText || 'Cosa fanno, quanto durano, come cambiano le statistiche.'),
-      on: !!get().options.effects, onChange: async (on) => {
-        // spegnendoli, gli effetti attivi si tolgono (altrimenti cambierebbero le statistiche di nascosto)
-        const n = Array.isArray(get().values._effetti) ? get().values._effetti.length : 0;
-        if (!on && n && !(await confirmDialog(t('Togliere gli effetti attivi?'), t('Disattivando gli effetti, quelli attivi ({n}) vengono tolti e le statistiche tornano normali.', { n }), t('Togli'), true))) return false;
-        if (!on && n) setValue('_effetti', undefined);
-        setOpt('effects', on);
-      },
-    }) : null,
     allFields(sys).some((f) => f.type === 'resources' && !f.actionsOnly) ? switchRow({ // (solo azioni: c'è già la riga sotto)
       ico: 'list', title: t('Riquadro Risorse e azioni'),
-      text: t('Slot, usi e contatori in fondo alla tab Principale.'),
+      text: t('Slot, usi e azioni in fondo alla tab Principale.'),
       on: !get().options.noResources, onChange: (on) => setOpt('noResources', !on),
     }) : null,
     allFields(sys).some((f) => f.type === 'resources') ? switchRow({
@@ -220,6 +210,11 @@ export function characterRows(sys, { get, setOpt, setValue, background = false, 
       ico: 'check', title: t('Sintonia degli oggetti magici'),
       text: t('Casella "Sint." nell\'inventario e conteggio degli oggetti in sintonia.'),
       on: !!get().options.attunement, onChange: (on) => setOpt('attunement', on),
+    }) : null,
+    sys.sections.some((s) => s.option === 'chargedSpells') ? switchRow({
+      ico: conditionIcon('palmo'), title: t('Incantesimi a cariche'),
+      text: t('Incantesimi senza slot (oggetti, specie, talenti), in una sezione a parte.'),
+      on: !!get().options.chargedSpells, onChange: (on) => setOpt('chargedSpells', on),
     }) : null,
     background ? backgroundRow(get().options.background, (id) => { const o = get().options; if (id) o.background = id; else delete o.background; onBackground?.(id); }) : null,
   ].filter(Boolean);
@@ -258,6 +253,8 @@ export async function openGeneralSettings({ files = [], lists = [] } = {}) {
       h('div', { class: 'set-group-btns' }, g.items.map((it) => h('button', { type: 'button', class: 'set-chipbtn', onclick: () => later(it.fn) }, typeof it.ico === 'function' ? it.ico() : icon(it.ico), h('span', {}, it.label)))))),
     files.length ? h('h3', { class: 'set-h' }, t('File e backup')) : '',
     files.length ? h('div', { class: 'set-acts' }, files.map((a) => actionButton(later, a.ico, a.label, a.fn, a.now))) : '',
+    h('h3', { class: 'set-h' }, t('Aiuto')),
+    h('div', { class: 'set-acts' }, formulaHelpButton()),
     // spazio usato in questo browser e cosa si può liberare
     h('h3', { class: 'set-h' }, t('Archiviazione')), storageSection(),
     // autori del materiale preso da altri (la licenza chiede di citarli)
@@ -268,7 +265,7 @@ export async function openGeneralSettings({ files = [], lists = [] } = {}) {
       // privacy, marchi dei giochi e licenze, da leggere dentro l'app
       h('button', { type: 'button', class: 'set-act', onclick: () => openLegal() },
         h('span', {}, t('Note legali e privacy')), h('small', {}, t('Dove stanno i tuoi dati, marchi e licenze')))),
-    h('p', { class: 'muted small set-note' }, t('Le opzioni di ogni personaggio (seconda classe, effetti a tempo…) sono nelle impostazioni della sua scheda.')));
+    h('p', { class: 'muted small set-note' }, t('Le opzioni di ogni personaggio (seconda classe, compagni…) sono nelle impostazioni della sua scheda.')));
   await modal({ title: t('Impostazioni'), body, outside: true, cls: 'settings', actions: SETTINGS_ACTIONS() });
   if (saveGeneral(draft)) return; // lingua cambiata: la pagina si ricarica
   after?.();
@@ -290,7 +287,7 @@ export function nameTitle(value = '', onEnter) {
 }
 
 export async function askCharacterOptions(sys, startName = '') {
-  const state = { name: startName, options: { effects: true }, values: {} }; // gli effetti partono accesi
+  const state = { name: startName, options: {}, values: {} };
   const rows = characterRows(sys, {
     get: () => state,
     setOpt: (k, on) => setFlag(state.options, k, on),

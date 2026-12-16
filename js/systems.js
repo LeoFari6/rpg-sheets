@@ -285,10 +285,66 @@ function spellcasting(n, ed = '2014') {
   };
 }
 
+// Incantesimi che non usano slot (da oggetti magici, specie, talenti…): ognuno ha le sue cariche, che tornano
+// con il riposo breve, il riposo lungo o all'alba. Sezione facoltativa: si accende dalle impostazioni della scheda.
+function chargedSpells() {
+  return {
+    id: 'inc_cariche', title: 'Incantesimi a cariche', tab: 'Incantesimi', columns: 1, option: 'chargedSpells',
+    fields: [{
+      key: 'incantesimi_cariche', label: '', type: 'list', scroll: true, addLabel: 'Aggiungi incantesimo a cariche',
+      // quali colonne tengono cariche usate, massimo e ricarica (riposi, alba, Risorse e azioni)
+      charges: { used: 'usate', max: 'cariche', recharge: 'ricarica' },
+      cast: { charges: true }, // il pulsante per lanciare consuma una carica
+      columns: [
+        {
+          key: 'nome', label: 'Nome', type: 'text', width: 4,
+          lookup: {
+            source: 'incantesimi',
+            fill: { liv: 'level', tempo: 'castTime', gittata: 'range', componenti: 'components', durata: 'duration', note: 'description' },
+            keep: ['note'],
+          },
+        },
+        { key: 'usate', label: 'Cariche', type: 'charges', size: 8.6 },
+        { key: 'cariche', label: 'Massimo', type: 'number', size: 5, default: 1, title: 'Quante cariche ha in tutto' },
+        { key: 'ricarica', label: 'Si ricarica', type: 'select', options: ['Riposo lungo', 'Riposo breve', 'Alba', 'Altro'], width: 2, title: 'Quando tornano le cariche' },
+        { key: 'note', label: 'Descrizione', type: 'notes' },
+        { key: 'liv', label: 'Livello', type: 'number', size: 4.6, title: 'A che livello si lancia (0 = trucchetto)' },
+        { key: 'tempo', label: 'Tempo di lancio', type: 'text', width: 2 },
+        { key: 'gittata', label: 'Gittata', type: 'text', width: 2 },
+        { key: 'componenti', label: 'Componenti', type: 'text', width: 1 },
+        { key: 'durata', label: 'Durata', type: 'text', width: 2 },
+        { key: 'conc', label: 'Conc.', type: 'checkbox', chip: 'C', title: 'Richiede concentrazione', tag: 'C', derive: 'concentration' },
+      ],
+    }],
+  };
+}
+
 // statistiche che un effetto può cambiare (vedi effects.js): sezioni intere, più singoli campi,
 // meno quelli che non ha senso toccare
 const DND_EFFECTS = {
-  settingText: 'Incantesimi, ira, ispirazioni ricevute: quanto durano e cosa cambiano.', // testo nelle impostazioni
+  // effetti pronti nel menu Effetto; `icon` = file di icons/condizioni ("effetto" è quella di base)
+  presets: [
+    { id: 'vantaggio', name: 'Vantaggio', icon: 'vantaggio', durata: 'sempre', testo: 'Tira due d20 e tieni il risultato più alto.' },
+    { id: 'svantaggio', name: 'Svantaggio', icon: 'svantaggio', durata: 'sempre', testo: 'Tira due d20 e tieni il risultato più basso.' },
+    { id: 'copertura_mezza', name: 'Mezza copertura', icon: 'palizzata', durata: 'sempre', testo: 'Un ostacolo ti ripara almeno a metà.', mods: [{ key: 'ca', val: 2 }, { key: 'ts_des', val: 2 }] },
+    { id: 'copertura_tre_quarti', name: 'Copertura tre quarti', icon: 'muro', durata: 'sempre', testo: 'Un ostacolo ti ripara quasi del tutto. Non si somma alla mezza copertura.', mods: [{ key: 'ca', val: 5 }, { key: 'ts_des', val: 5 }] },
+    { id: 'schivata', name: 'Schivata', icon: 'schivata', durata: 'round', rounds: 1, testo: 'Fino all\'inizio del tuo prossimo turno chi ti attacca ha svantaggio, se lo vedi, e tu hai vantaggio ai tiri salvezza su Destrezza. Finisce se sei incapacitato o la tua velocità scende a 0.' },
+    { id: 'benedizione', name: 'Benedizione', icon: 'benedizione', durata: 'round', rounds: 10, testo: 'Aggiungi 1d4 ai tiri per colpire e ai tiri salvezza.' },
+    { id: 'anatema', name: 'Anatema', icon: 'anatema', durata: 'round', rounds: 10, testo: 'Sottrai 1d4 ai tiri per colpire e ai tiri salvezza.' },
+    { id: 'guida', name: 'Guida', icon: 'guida', durata: 'round', rounds: 10, testo: 'Aggiungi 1d4 a una prova di caratteristica a tua scelta, poi l\'effetto finisce.' },
+    { id: 'velocita', name: 'Velocità (incantesimo)', icon: 'velocita', durata: 'round', rounds: 10, testo: 'Vantaggio ai tiri salvezza su Destrezza e un\'azione in più a ogni turno, solo per alcuni usi. Quando finisce salti un turno: niente movimento né azioni.', mods: [{ key: 'velocita', mul: 2 }, { key: 'ca', val: 2 }] },
+    { id: 'scudo', name: 'Scudo (incantesimo)', icon: 'scudo', durata: 'round', rounds: 1, testo: 'Dura fino all\'inizio del tuo prossimo turno e vale anche contro l\'attacco che lo ha fatto scattare. I dardi incantati non ti fanno danni.', mods: [{ key: 'ca', val: 5 }] },
+    { id: 'scudo_fede', name: 'Scudo della fede', icon: 'scudo_fede', durata: 'round', rounds: 100, testo: 'Un\'energia protettiva ti circonda.', mods: [{ key: 'ca', val: 2 }] },
+    { id: 'ira', name: 'Ira', icon: 'ira', durata: 'round', rounds: 10, testo: 'Vantaggio alle prove e ai tiri salvezza su Forza, danni in più in mischia con le armi che usano Forza (secondo il livello) e resistenza ai danni contundenti, perforanti e taglienti. Niente incantesimi né concentrazione. Finisce prima se perdi i sensi o se a fine turno non hai attaccato un nemico né subito danni dal turno precedente.' },
+    { id: 'attacco_sconsiderato', name: 'Attacco sconsiderato', icon: 'attacco', durata: 'round', rounds: 1, testo: 'Vantaggio ai tiri per colpire in mischia con Forza in questo turno, ma fino al tuo prossimo turno chi ti attacca ha vantaggio.' },
+    { id: 'lentezza', name: 'Lentezza', icon: 'lentezza', durata: 'round', rounds: 10, testo: 'Niente reazioni. Nel tuo turno puoi fare un\'azione o un\'azione bonus, non entrambe, e un solo attacco. Alcuni incantesimi possono ritardare o fallire. A fine turno ripeti il tiro salvezza su Saggezza per liberartene.', mods: [{ key: 'velocita', mul: 0.5 }, { key: 'ca', val: -2 }, { key: 'ts_des', val: -2 }] },
+    { id: 'luminescenza', name: 'Luminescenza', icon: 'luminescenza', durata: 'round', rounds: 10, testo: 'Sei avvolto da una luce fioca: chi ti vede ha vantaggio ai tiri per colpirti e non trai beneficio dall\'essere invisibile.' },
+    { id: 'aiuto', name: 'Aiuto (incantesimo)', icon: 'aiuto', durata: 'lungo', testo: 'Anche i PF attuali salgono di 5: aggiungili a mano. Valori per l\'incantesimo lanciato al livello più basso.', mods: [{ key: 'pf_max', val: 5 }] },
+    { id: 'passare_senza_tracce', name: 'Passare senza tracce', icon: 'senza_tracce', durata: 'round', rounds: 600, testo: 'Non lasci tracce del tuo passaggio. Vale finché resti vicino a chi ha lanciato l\'incantesimo.', mods: [{ key: 'furtivita', val: 10 }] },
+    { id: 'eroismo', name: 'Eroismo', icon: 'eroismo', durata: 'round', rounds: 10, testo: 'Non puoi essere spaventato. All\'inizio di ogni tuo turno ottieni PF temporanei pari al modificatore da incantatore di chi lo ha lanciato; quando finisce perdi quelli rimasti.' },
+    { id: 'sfocatura', name: 'Sfocatura', icon: 'sfocatura', durata: 'round', rounds: 10, testo: 'Chi ti attacca ha svantaggio, a meno che non percepisca senza usare la vista o veda oltre le illusioni.' },
+  ],
+  names: { salvezza: 'Tiro salvezza su {nome}' }, // come si legge la statistica nel riassunto dell'effetto
   icons: ['d4', 'd6', 'd8', 'd10', 'd12', 'd20'], // icone che si possono dare a un effetto (es. il dado da aggiungere); icons/condizioni
   sections: ['caratteristiche', 'combattimento', 'salvezza', 'abilita', ...CLASS_NS.map((n) => `slot_inc${sfxOf(n)}`), ...CLASS_NS.map((n) => `magia${sfxOf(n)}`)],
   extra: [['combattimento', 'pf_max', 'PF massimi']],
@@ -327,8 +383,8 @@ export const DND5E = {
   compact: [
     ['Partita', ['combattimento', 'pf', 'attacchi', 'risorse']],
     ['Abilità', ['caratteristiche', 'salvezza', 'abilita']],
-    ['Equipaggiamento', ['equip', 'monete']],
-    ['Incantesimi', [...CLASS_NS.map((n) => `slot_inc${sfxOf(n)}`), ...CLASS_NS.map((n) => `magia${sfxOf(n)}`)]],
+    ['Equipaggiamento', ['equip', 'contatori', 'monete']],
+    ['Incantesimi', [...CLASS_NS.map((n) => `slot_inc${sfxOf(n)}`), ...CLASS_NS.map((n) => `magia${sfxOf(n)}`), 'inc_cariche']],
     ['Compagni', ['forme', 'compagni']], // tab facoltativa: prende il nome come nella scheda (vedi compactSystem)
     ['Privilegi', ['competenze', ...CLASS_NS.map((n) => `privilegi_classe${sfxOf(n)}`), 'privilegi_razza', 'privilegi_background', 'privilegi_altri']],
   ],
@@ -382,7 +438,7 @@ export const DND5E = {
       fields: [
         // il massimo si cambia direttamente nel contatore (il campo pf_max resta per le formule)
         // i temporanei si scrivono nel contatore e il − li toglie per primi (il campo pf_temp resta per le formule)
-        { key: 'pf', label: 'Punti ferita', type: 'resource', max: '@pf_max', editableMax: true, temp: 'pf_temp', span: 2, emphasis: 'primary' },
+        { key: 'pf', label: 'Punti ferita', type: 'resource', max: '@pf_max', editableMax: true, negative: true, temp: 'pf_temp', span: 2, emphasis: 'primary' },
         { key: 'pf_max', label: 'PF massimi', type: 'number', default: 10, hidden: true },
         { key: 'pf_temp', label: 'PF temporanei', type: 'number', hidden: true },
         // dadi vita di tutte le classi in un solo riquadro, una riga per classe
@@ -413,9 +469,9 @@ export const DND5E = {
       fields: [{
         key: 'attacchi', label: 'Armi e attacchi', type: 'list', scroll: true,
         columns: [
-          { key: 'nome', label: 'Nome', type: 'text', width: 3 },
-          { key: 'colpire', label: 'Per colpire', type: 'text', width: 1 },
-          { key: 'danni', label: 'Danni', type: 'text', width: 2 },
+          { key: 'nome', label: 'Nome', type: 'text', width: 4.5, spellLink: 'incantesimo' }, // l'attacco può essere un incantesimo della scheda
+          { key: 'colpire', label: 'Per colpire', type: 'text', width: 1.6, calc: true }, // calc: accetta formule (@comp, @des_mod…) in mezzo al testo,
+          { key: 'danni', label: 'Danni', type: 'text', width: 2, calc: true },
           { key: 'note', label: 'Note', type: 'text', width: 3 },
         ],
       }],
@@ -425,10 +481,8 @@ export const DND5E = {
       // e sotto le azioni disponibili (attacchi, incantesimi preparati, privilegi con "Si usa con");
       // ultima della tab Principale, si può togliere dalle impostazioni della scheda
       id: 'risorse', title: 'Risorse e azioni', tab: 'Principale', columns: 1,
-      // counters: i contatori scelti dal giocatore (frecce, cariche…), dentro il riquadro sotto gli usi
       fields: [
-        { key: 'riepilogo_risorse', label: '', type: 'resources', counters: 'contatori_liberi' },
-        { key: 'contatori_liberi', label: 'Contatori', type: 'counters', hidden: true },
+        { key: 'riepilogo_risorse', label: '', type: 'resources' },
       ],
     },
     {
@@ -458,6 +512,11 @@ export const DND5E = {
       ],
     },
     {
+      // contatori scelti dal giocatore (frecce, cariche di un oggetto…)
+      id: 'contatori', title: 'Contatori', tab: 'Equipaggiamento', columns: 1,
+      fields: [{ key: 'contatori_liberi', label: 'Contatori', type: 'counters' }],
+    },
+    {
       id: 'monete', title: 'Monete', tab: 'Equipaggiamento', columns: 5, tiles: true, customizable: true, // nomi e tagli scelti dal giocatore
       fields: [
         { key: 'mr', label: 'Rame (mr)', type: 'number' },
@@ -469,6 +528,7 @@ export const DND5E = {
     },
     ...CLASS_NS.map(slotSection),
     ...CLASS_NS.map((n) => spellcasting(n)),
+    chargedSpells(),
     // ---- tab Storia: chi è il personaggio ----
     // ---- compagni e forme selvatiche: due opzioni delle impostazioni (spente nei personaggi nuovi).
     // Con una sola accesa la tab ha il suo nome; con tutte e due stanno nella stessa tab ("tabWith").
@@ -705,8 +765,7 @@ const weaponRoll = CPR_WEAPON_SKILLS.reduceRight((rest, [l, k]) => `if(@row.abil
 
 export const CYBERPUNK_RED = {
   effects: {
-    settingText: 'Droghe, programmi, cyberware attivato: quanto durano e cosa cambiano.',
-    icon: 'medicine', // icona del pulsante Effetto e dell'impostazione (icons/condizioni)
+    icon: 'medicine', // icona del pulsante Effetto (icons/condizioni)
     durations: ['round', 'sempre'], // niente riposi in questa scheda
     namePh: 'es. Stimolante da combattimento, Antidolorifico, Programma attivo',
     textPh: 'es. Ignori il dolore delle ferite finché dura; quando passa, un tiro per la dipendenza',
@@ -765,7 +824,7 @@ export const CYBERPUNK_RED = {
       id: 'salute', title: 'Salute', tab: 'Principale', columns: 3,
       fields: [
         // PF massimi = 10 + 5 × (media di COR e VOL, per eccesso)
-        { key: 'pf', label: 'Punti ferita', type: 'resource', max: '10 + 5 * ceil((@cor + @vol) / 2)', span: 2, emphasis: 'primary' },
+        { key: 'pf', label: 'Punti ferita', type: 'resource', max: '10 + 5 * ceil((@cor + @vol) / 2)', negative: true, span: 2, emphasis: 'primary' },
         {
           key: 'condizione', label: 'Condizione', type: 'computed', tile: true,
           formula: 'if(@pf <= 0, "Morente", if(@pf < ceil(@pf_max / 2), "Gravemente ferito", if(@pf < @pf_max, "Leggermente ferito", "Illeso")))',
@@ -808,7 +867,7 @@ export const CYBERPUNK_RED = {
           { key: 'arma', label: 'Arma', type: 'text', width: 3, emoji: 'icona' },
           { key: 'abilita', label: 'Abilità', type: 'select', options: ['', ...CPR_WEAPON_SKILLS.map(([l]) => l)], width: 2 },
           { key: 'tiro', label: 'Tiro', type: 'computed', formula: weaponRoll, size: 4 },
-          { key: 'danni', label: 'Danni', type: 'text', size: 5 },
+          { key: 'danni', label: 'Danni', type: 'text', size: 5, calc: true },
           // caricatore: colpi rimasti / capienza, con − e ↺ (ricarica); "munizioni" è la vecchia colonna a testo
           { key: 'colpi', label: 'Caricatore', type: 'ammo', max: 'caricatore', size: 9.4 },
           { key: 'munizioni', label: 'Munizioni', type: 'text', size: 6, ifAny: true },
@@ -1041,6 +1100,12 @@ export const DND2024 = (() => {
   });
   const field = (k) => s.sections.flatMap((x) => x.fields).find((f) => f.key === k);
   field('specie').label = 'Specie';
+  // effetti pronti con regole diverse nel 2024
+  const preset = (id, changes) => Object.assign(s.effects.presets.find((p) => p.id === id), changes);
+  preset('guida', { testo: 'Aggiungi 1d4 a ogni prova fatta con l\'abilità scelta al lancio.' }); // si sceglie un'abilità e vale per tutta la durata
+  preset('ira', { rounds: 100, testo: 'Vantaggio alle prove e ai tiri salvezza su Forza, danni in più agli attacchi con Forza (secondo il livello) e resistenza ai danni contundenti, perforanti e taglienti. Niente incantesimi né concentrazione. Dura fino alla fine del tuo prossimo turno: per prolungarla ogni volta devi attaccare un nemico, fargli fare un tiro salvezza o usare un\'azione bonus.' });
+  preset('attacco_sconsiderato', { testo: 'Vantaggio ai tiri per colpire con Forza fino all\'inizio del tuo prossimo turno, ma nel frattempo chi ti attacca ha vantaggio.' });
+  preset('eroismo', { testo: 'Non puoi essere spaventato. All\'inizio di ogni tuo turno ottieni PF temporanei pari al modificatore da incantatore di chi lo ha lanciato.' });
   field('ispirazione').label = 'Ispirazione eroica';
   field('ispirazione').counterLabel = 'Ispirazioni eroiche multiple';
   s.sections.find((x) => x.id === 'privilegi_razza').title = 'Privilegi di specie{if(@specie == "", "", concat(" · ", @specie))}';

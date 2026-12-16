@@ -1,8 +1,8 @@
 // Disegna una scheda a partire da un modello e dai valori di un personaggio.
 // Usato dalla vista "scheda" e dalla stampa.
 import { h, icon, toast, pickFile, modal, isFocused, confirmDialog, holdRepeat, menuButton } from './ui.js';
-import { Engine, allFields, defaultValue, weightEnabled, normalizeFeature, normalizeCounter, counterMax, RECHARGE, MAX_USES, MAX_TALLY, ACTION_TYPES, USE_DICE } from './engine.js';
-import { toNum, formatValue, interpolate } from './formula.js';
+import { Engine, allFields, defaultValue, weightEnabled, normalizeFeature, normalizeCounter, counterMax, RECHARGE, MAX_USES, MAX_TALLY, ACTION_TYPES, USE_DICE, chargesOf, chargeLists, mulText, FEAT_PARTS, partsOf, shownParts, attacksOfSpell, relinkAttacks, spellLists } from './engine.js';
+import { toNum, formatValue, interpolate, calcText } from './formula.js';
 import { richText, plainText, replaceTable } from './richtext.js';
 import { richEditor } from './rich-editor.js';
 import { loadSpells, searchSpells } from './spells.js';
@@ -12,7 +12,7 @@ import { trimAudio, trimRange, fmtTime } from './audio-trim.js';
 import { needsConcentration } from './status.js';
 import { conditionIcon } from './conditions.js';
 import { openSpellList } from './views/spell-list.js';
-import { reveal, findTarget } from './search.js';
+import { reveal, highlight, findTarget } from './search.js';
 import { t as tr, tValues, toStored, locale } from './i18n.js';
 import { renderCounters, renderCompanions } from './extras.js';
 
@@ -80,7 +80,8 @@ export function renderSheet({ system, values, onChange, options = { weight: true
       const maxKey = f?.type === 'resource' && f.editableMax ? /^@(\w+)$/.exec(String(f.max || '').trim())?.[1] : null;
       const info = f ? e.bonusInfo(maxKey || f.key) : [];
       // numeri scritti a mano (CA, punteggi): la casella mostra il totale, toccandola torna il valore base
-      const inp = f && (f.type === 'number' || f.type === 'stat') ? w.querySelector('input.num, input.stat-score') : null;
+      const inp = f && (f.type === 'number' || f.type === 'stat') ? w.querySelector('input.num, input.stat-score')
+        : f?.type === 'text' ? w.querySelector('input') : null; // testo con un numero (es. velocità), se un effetto lo moltiplica
       const maxInp = maxKey ? w.querySelector('.res-max-input') : null; // il massimo lo mostra già col totale
       maxInp?.classList.toggle('eff-val', !!info.length);
       if (!info.length) {
@@ -101,6 +102,7 @@ export function renderSheet({ system, values, onChange, options = { weight: true
       }
       const sum = info.reduce((n, x) => n + x.val, 0);
       const sign = (n) => (n > 0 ? `+${n}` : n < 0 ? `−${Math.abs(n)}` : '±0');
+      const signOf = (x) => (x.mul ? mulText(x.mul) : sign(x.val));
       if (!w._effTag || !w._effTag.isConnected) {
         w._effTag?.remove();
         // un tocco apre l'effetto (o la scelta, se sono più d'uno); non apre la modifica del campo
@@ -112,10 +114,10 @@ export function renderSheet({ system, values, onChange, options = { weight: true
         (w.querySelector('.skill-name, .lbl') || w).append(tag);
       }
       w._effTag.dataset.key = maxKey || f.key;
-      w._effTag.textContent = sign(sum);
+      w._effTag.textContent = f.type === 'text' ? mulText(e.factor(f.key)) : sign(sum);
       const base = inp ? inp.dataset.base : maxKey ? String(e.raw(e.fields.get(maxKey)) ?? '') : '';
-      w._effTag.title = [...info.map((x) => `${x.name} ${sign(x.val)}`), base !== '' ? tr('Senza effetti: {n}', { n: base || '0' }) : '', onEffect ? tr('Tocca per aprire l\'effetto') : ''].filter(Boolean).join('\n');
-      w._effTag.setAttribute('aria-label', tr('Cambiato da: {nomi}', { nomi: info.map((x) => `${x.name} ${sign(x.val)}`).join(', ') }));
+      w._effTag.title = [...info.map((x) => `${x.name} ${signOf(x)}`), base !== '' ? tr('Senza effetti: {n}', { n: base || '0' }) : '', onEffect ? tr('Tocca per aprire l\'effetto') : ''].filter(Boolean).join('\n');
+      w._effTag.setAttribute('aria-label', tr('Cambiato da: {nomi}', { nomi: info.map((x) => `${x.name} ${signOf(x)}`).join(', ') }));
       w.classList.add('has-eff');
       fitTag(w._effTag);
       // casella contornata: un tocco fuori dai valori da scrivere apre l'effetto (anche senza il numero)
@@ -349,7 +351,7 @@ function dragBar(bar, f, ctx, tempVal, tempKey) {
   };
   const setVal = (v) => {
     const { max, cur } = nums();
-    const n = Math.max(0, Math.min(max, Math.round(v)));
+    const n = Math.max(f.negative ? -Infinity : 0, Math.min(max, Math.round(v)));
     if (n === cur) return;
     ctx.set(f.key, n >= max ? undefined : n); // al massimo: "pieno"
   };
@@ -369,9 +371,11 @@ function dragBar(bar, f, ctx, tempVal, tempKey) {
     const r = bar.getBoundingClientRect();
     const p = Math.max(0, Math.min(1, (x - r.left) / (r.width || 1))) * start.total;
     if (!tempVal) return setVal(p);
-    // la barra è: punti normali | temporanei | vuoto
-    if (p <= start.cur) { setTemp(0); setVal(p); } // sotto i punti normali: temporanei finiti
-    else if (p <= start.cur + start.t) { setVal(start.cur); setTemp(p - start.cur); } // dentro i temporanei
+    // la barra è: punti normali | temporanei | vuoto (sotto zero i punti normali non si vedono e restano come sono)
+    const shown = Math.max(0, start.cur);
+    if (start.cur < 0 && p <= start.t) { setVal(start.cur); setTemp(p); }
+    else if (p <= shown) { setTemp(0); setVal(p); } // sotto i punti normali: temporanei finiti
+    else if (p <= shown + start.t) { setVal(start.cur); setTemp(p - start.cur); } // dentro i temporanei
     else { setTemp(start.t); setVal(p - start.t); } // oltre: si curano i punti normali
   };
   let dragging = false;
@@ -406,7 +410,7 @@ function dragBar(bar, f, ctx, tempVal, tempKey) {
   });
   ctx.updaters.push(() => {
     const { max, cur } = nums();
-    zone.setAttribute('aria-valuemin', '0');
+    zone.setAttribute('aria-valuemin', String(Math.min(0, cur)));
     zone.setAttribute('aria-valuemax', String(max));
     zone.setAttribute('aria-valuenow', String(cur));
   });
@@ -712,7 +716,9 @@ const FIELD_RENDERERS = {
   resource(f, ctx, wrap) {
     // emphasis: "primary" (es. punti ferita, in evidenza) o "compact" (es. dadi vita, più piccolo)
     if (f.emphasis) wrap.classList.add(`res-${f.emphasis}`);
-    const input = h('input', { type: 'number', inputmode: 'numeric', class: 'input res-cur', 'aria-label': tr('{nome} attuali', { nome: tr(f.label) }), oninput: (e) => ctx.set(f.key, parseNum(e.target.value)) });
+    const input = h('input', { type: 'number', inputmode: 'numeric', class: 'input res-cur', 'aria-label': tr('{nome} attuali', { nome: tr(f.label) }),
+      // scritto solo il "−" di un negativo: si aspetta la cifra (vuoto vorrebbe dire "al massimo")
+      oninput: (e) => e.target.validity?.badInput || ctx.set(f.key, parseNum(e.target.value)) });
     // editableMax: se il massimo è un altro campo numerico (es. "@pf_max"), si modifica direttamente qui
     const maxRef = /^@([a-zA-Z_]\w*)$/.exec(String(f.max ?? '').trim())?.[1];
     const maxField = f.editableMax && maxRef ? allFields(ctx.system).find((x) => x.key === maxRef && x.type === 'number') : null;
@@ -737,7 +743,7 @@ const FIELD_RENDERERS = {
     // a destra dei PF: il numero grande, "temporanei" in piccolo sotto
     const temp = tempKey ? h('label', { class: 'res-temp', title: tr('Punti temporanei: si perdono per primi') }, tempInput, h('small', {}, tr('temporanei'))) : null;
     const bar = h('div', { class: 'bar' }, h('div', { class: 'bar-fill' }), tempKey ? h('div', { class: 'bar-temp' }) : null);
-    // un passo di +1/−1; si ferma a 0 e al massimo (restituisce false)
+    // un passo di +1/−1; si ferma al massimo e a 0, o prosegue sotto zero con `negative` (es. i PF); false = fermo
     const step = (d) => {
       if (d < 0 && tempKey && tempVal() > 0) { // il danno toglie prima i temporanei
         const t = tempVal() - 1;
@@ -747,7 +753,7 @@ const FIELD_RENDERERS = {
       const eng = ctx.getEngine();
       const cur = toNum(eng.value(f));
       const mx = eng.safe(() => toNum(eng.max(f)));
-      const next = Math.max(0, mx.ok ? Math.min(mx.value, cur + d) : cur + d);
+      const next = Math.max(f.negative ? -Infinity : 0, mx.ok ? Math.min(mx.value, cur + d) : cur + d);
       if (next === cur) return false;
       ctx.set(f.key, next);
       return true;
@@ -1151,24 +1157,16 @@ const FIELD_RENDERERS = {
     const featHead = head(tr('Usi dei privilegi'));
     const actHead = head(tr('Azioni disponibili'));
     const actBox = h('div', { class: 'act' });
-    // contatori liberi del giocatore (frecce, cariche…), sotto gli usi dei privilegi
-    const ctrField = f.counters ? allFields(sys).find((x) => x.key === f.counters && x.type === 'counters') : null;
-    const ctrHead = ctrField ? head(tr('Contatori')) : null;
-    const ctrBox = ctrField ? h('div', { class: 'f f-counters rsc-ctrs' }) : null;
-    if (ctrField) renderCounters(ctrField, ctx, ctrBox);
-    const hasCounters = () => Array.isArray(ctx.values[f.counters]) && ctx.values[f.counters].length > 0;
-    box.append(slotHead, slotBox, featHead, featBox, ctrHead || '', ctrBox || '', actHead, actBox);
+    box.append(slotHead, slotBox, featHead, featBox, actHead, actBox);
     wrap.append(box);
     // actionsOnly: solo le azioni disponibili (es. Cyberpunk RED, senza slot né usi), in una sezione tutta loro
     if (f.actionsOnly) {
       box.replaceChildren(actBox);
       if (ctx.print) { ctx.updaters.push(() => wrap.closest('.sec')?.remove()); return; }
     }
-    // su carta è già nelle altre sezioni; e si può togliere dalle impostazioni della scheda.
-    // Restano solo i contatori, se ce ne sono (non sono altrove nella scheda)
+    // su carta è già nelle altre sezioni; e si può togliere dalle impostazioni della scheda
     if (!f.actionsOnly && (ctx.print || ctx.options?.noResources)) {
-      box.replaceChildren(...(ctrField ? [ctrHead, ctrBox] : []));
-      ctx.updaters.push(() => { if (!hasCounters()) wrap.closest('.sec')?.remove(); });
+      ctx.updaters.push(() => wrap.closest('.sec')?.remove());
       return;
     }
 
@@ -1205,6 +1203,7 @@ const FIELD_RENDERERS = {
             if (x.usi) entries.push({ ff, path, name: x.nome || tr('Senza nome'), max: x.usi, used: x.usati, recharge: x.ricarica, die: x.dado });
             else if (x.conta != null) entries.push({ ff, path, name: x.nome || tr('Senza nome'), tally: x.conta });
             x.contatori.forEach((c, k) => {
+              if (c.conta != null) { entries.push({ ff, path, k, name: `${x.nome || tr('Senza nome')} · ${c.nome || tr('Contatore')}`, tally: c.conta }); return; }
               const mx = counterMax(eng, c);
               if (mx.ok && mx.value > 0) entries.push({ ff, path, k, name: `${x.nome || tr('Senza nome')} · ${c.nome || tr('Contatore')}`, max: mx.value, used: Math.min(c.usati, mx.value), recharge: c.ricarica });
             });
@@ -1213,21 +1212,38 @@ const FIELD_RENDERERS = {
           it.figli.forEach((ch, j) => walk(ch, [i, j]));
         });
       }
+      // incantesimi a cariche, dopo i privilegi
+      for (const sf of chargeLists(sys, ctx.options || {})) {
+        (Array.isArray(ctx.values[sf.key]) ? ctx.values[sf.key] : []).forEach((r, i) => {
+          const ch = chargesOf(sf, r);
+          if (ch.max) entries.push({ ff: sf, path: [i], charges: true, name: String(r?.nome || '').trim() || tr('Senza nome'), max: ch.max, used: ch.used, recharge: ch.recharge === 'Altro' ? '' : ch.recharge });
+        });
+      }
+      const hasCharges = entries.some((e) => e.charges);
+      featHead.textContent = !hasCharges ? tr('Usi dei privilegi') : entries.every((e) => e.charges) ? tr('Incantesimi a cariche') : tr('Usi dei privilegi e incantesimi a cariche');
       const next = JSON.stringify(entries.map((e) => [e.ff.key, e.path, e.k, e.name, e.max, e.used, e.recharge, e.die, e.tally]));
       if (next !== sig) {
         sig = next;
         const save = (e, used) => {
+          if (e.charges) {
+            const list = structuredClone(Array.isArray(ctx.values[e.ff.key]) ? ctx.values[e.ff.key] : []);
+            if (!list[e.path[0]]) return;
+            list[e.path[0]][e.ff.charges.used] = used;
+            ctx.set(e.ff.key, list);
+            return;
+          }
           const list = (Array.isArray(ctx.values[e.ff.key]) ? ctx.values[e.ff.key] : []).map((x) => normalizeFeature(x));
           const it = e.path.length === 2 ? list[e.path[0]]?.figli[e.path[1]] : list[e.path[0]];
           if (!it) return;
-          if (e.tally != null) it.conta = used; else if (e.k === undefined) it.usati = used; else it.contatori[e.k].usati = used;
+          if (e.tally != null) (e.k === undefined ? it : it.contatori[e.k]).conta = used; else if (e.k === undefined) it.usati = used; else it.contatori[e.k].usati = used;
           ctx.set(e.ff.key, list);
         };
         const current = (e) => {
+          if (e.charges) return chargesOf(e.ff, ctx.values[e.ff.key]?.[e.path[0]]).used;
           const list = Array.isArray(ctx.values[e.ff.key]) ? ctx.values[e.ff.key] : [];
           const raw = e.path.length === 2 ? list[e.path[0]]?.figli?.[e.path[1]] : list[e.path[0]];
           const it = raw ? normalizeFeature(raw, e.path.length - 1) : null;
-          if (e.tally != null) return it?.conta ?? 0;
+          if (e.tally != null) return (e.k === undefined ? it : it?.contatori[e.k])?.conta ?? 0;
           return it ? Math.min(e.max, e.k === undefined ? it.usati : (it.contatori[e.k]?.usati ?? 0)) : 0;
         };
         // toccando il nome si va al privilegio nella sua tab (come con la ricerca)
@@ -1248,7 +1264,7 @@ const FIELD_RENDERERS = {
           if (el) reveal(root, { el, name: '', where: '', tab: '' });
         };
         featBox.replaceChildren(...entries.map((e) => h('div', { class: 'rsc-row' },
-          h('button', { type: 'button', class: 'rsc-name', title: tr('Vai al privilegio'), onclick: () => goTo(e) }, e.name),
+          h('button', { type: 'button', class: 'rsc-name', title: e.charges ? tr('Vai alla voce') : tr('Vai al privilegio'), onclick: () => (e.charges ? goAction({ go: { fld: e.ff, i: e.path[0] } }) : goTo(e)) }, e.name),
           e.tally != null
             ? tallyControl({ value: e.tally, label: e.name, getValue: () => current(e), onChange: (u) => save(e, u) })
             : usesControl({ max: e.max, used: e.used, recharge: e.recharge, die: e.die, label: e.name, getUsed: () => current(e), onChange: (u) => save(e, u) }))));
@@ -1257,7 +1273,7 @@ const FIELD_RENDERERS = {
       const anyAction = drawActions(eng);
       // niente da mostrare: la sezione sparisce
       const sec = wrap.closest('.sec');
-      if (sec) sec.hidden = !anySlot && !entries.length && !anyAction && !ctrField;
+      if (sec) sec.hidden = !anySlot && !entries.length && !anyAction;
     });
 
     // ---- azioni disponibili: attacchi, incantesimi preparati e trucchetti, privilegi con "Si usa con".
@@ -1275,7 +1291,7 @@ const FIELD_RENDERERS = {
       return 'Altro';
     };
     const hiddenList = () => (Array.isArray(ctx.values._azioni_nascoste) ? ctx.values._azioni_nascoste : []);
-    const visibleSecOf = (eng) => (fld) => { const sec = sectionOf(fld); return (!fld.showIf || eng.visible(fld.showIf)) && (!sec?.showIf || eng.visible(sec.showIf)); };
+    const visibleSecOf = (eng) => (fld) => { const sec = sectionOf(fld); return (!sec?.option || !!ctx.options?.[sec.option]) && (!fld.showIf || eng.visible(fld.showIf)) && (!sec?.showIf || eng.visible(sec.showIf)); };
     // voci da una scheda che le descrive (f.actions): armi, cyberware spuntato, programmi, azioni comuni
     const collectConfigured = (eng) => {
       const cfg = f.actions;
@@ -1295,7 +1311,8 @@ const FIELD_RENDERERS = {
           const cap = toNum(r?.[cfg.weapons.ammoMax]);
           const left = r?.[cfg.weapons.ammo] === '' || r?.[cfg.weapons.ammo] == null ? cap : toNum(r[cfg.weapons.ammo]);
           out.push({ id: `atk:${name.toLowerCase()}`, kind: 'atk', type: 'Azione', name,
-            sub: join(roll?.ok ? tr('base {n}', { n: roll.value }) : '', r?.[cfg.weapons.damage], r?.[cfg.weapons.rof] ? tr('CdF {n}', { n: r[cfg.weapons.rof] }) : '', cap ? tr('{n}/{tot} colpi', { n: left, tot: cap }) : ''),
+            dice: join(roll?.ok ? tr('base {n}', { n: roll.value }) : '', calcText(String(r?.[cfg.weapons.damage] ?? ''), eng.resolver()).value),
+            sub: join(r?.[cfg.weapons.rof] ? tr('CdF {n}', { n: r[cfg.weapons.rof] }) : '', cap ? tr('{n}/{tot} colpi', { n: left, tot: cap }) : ''),
             go: { fld, i } });
         });
       }
@@ -1319,33 +1336,62 @@ const FIELD_RENDERERS = {
       for (const [name, type, sub] of cfg.common || []) out.push({ id: `base:${String(name).toLowerCase()}`, kind: 'base', type, name: tr(name), sub: tr(sub) });
       return out;
     };
-    const collectActions = (eng) => {
-      if (f.actions) return collectConfigured(eng);
+    // incantesimi della scheda: si possono usare (ready) trucchetti, preparati, "sempre preparati" e quelli a cariche
+    const collectSpells = (eng) => {
       const out = [];
       const visibleSec = visibleSecOf(eng);
-      // attacchi
-      const atkField = allFields(sys).find((x) => x.key === 'attacchi');
-      if (atkField && visibleSec(atkField)) {
-        (Array.isArray(ctx.values.attacchi) ? ctx.values.attacchi : []).forEach((r, i) => {
-          const name = String(r?.nome || '').trim();
-          if (!name) return;
-          const sub = [r.colpire, r.danni].map((v) => String(v || '').trim()).filter(Boolean).join(' · ');
-          out.push({ id: `atk:${name.toLowerCase()}`, kind: 'atk', type: 'Azione', name, sub, go: { fld: atkField, i } });
-        });
-      }
-      // incantesimi: solo trucchetti, preparati e "sempre preparati"
       for (const sf of allFields(sys).filter((x) => x.type === 'list' && /^incantesimi(_\d)?$/.test(x.key))) {
         if (!visibleSec(sf)) continue;
         (Array.isArray(ctx.values[sf.key]) ? ctx.values[sf.key] : []).forEach((r) => {
           const name = String(r?.nome || '').trim();
           const liv = Number(r?.liv) || 0;
-          if (!name || !(liv === 0 || r.prep || r.sempre)) return;
+          if (!name) return;
           const type = kindOfTime(r.tempo);
           const lvl = liv === 0 ? tr('Trucchetto') : tr('{n}° livello', { n: liv });
           const sub = [lvl, type === 'Altro' ? String(r.tempo || '').trim() : '', String(r.gittata || '').trim()].filter(Boolean).join(' · ');
-          out.push({ id: `inc:${name.toLowerCase()}`, kind: 'inc', type, name, sub, go: { fld: sf, liv, name } });
+          out.push({ name, ready: liv === 0 || !!r.prep || !!r.sempre, entry: { id: `inc:${name.toLowerCase()}`, kind: 'inc', type, name, sub, go: { fld: sf, liv, name } } });
         });
       }
+      // incantesimi a cariche: tutti, con le cariche rimaste
+      for (const sf of chargeLists(sys, ctx.options || {})) {
+        (Array.isArray(ctx.values[sf.key]) ? ctx.values[sf.key] : []).forEach((r, i) => {
+          const name = String(r?.nome || '').trim();
+          if (!name) return;
+          const ch = chargesOf(sf, r);
+          const type = kindOfTime(r.tempo);
+          const sub = [tr('{n}/{tot} cariche', { n: ch.left, tot: ch.max }), type === 'Altro' ? String(r.tempo || '').trim() : '', String(r.gittata || '').trim()].filter(Boolean).join(' · ');
+          out.push({ name, ready: true, entry: { id: `car:${name.toLowerCase()}`, kind: 'inc', type, name, sub, go: { fld: sf, i } } });
+        });
+      }
+      return out;
+    };
+    const collectActions = (eng) => {
+      if (f.actions) return collectConfigured(eng);
+      const spells = collectSpells(eng);
+      const out = [];
+      const visibleSec = visibleSecOf(eng);
+      const sameSpell = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+      // attacchi; uno collegato a un incantesimo della scheda lascia il posto all'incantesimo (se si può lanciare)
+      const atkField = allFields(sys).find((x) => x.key === 'attacchi');
+      if (atkField && visibleSec(atkField)) {
+        (Array.isArray(ctx.values.attacchi) ? ctx.values.attacchi : []).forEach((r, i) => {
+          const name = String(r?.nome || '').trim();
+          const spell = String(r?.incantesimo || '');
+          const dice = [r.colpire, r.danni].map((v) => calcText(String(v || '').trim(), eng.resolver()).value).filter(Boolean).join(' · '); // cosa si tira, in grassetto
+          const own = spell ? spells.filter((s) => sameSpell(s.name, spell)) : [];
+          if (own.length) {
+            own.forEach((s) => {
+              if (!s.ready) return;
+              if (!out.includes(s.entry)) { s.entry.atk = true; out.push(s.entry); }
+              s.entry.dice = [s.entry.dice, dice].filter(Boolean).join(' / '); // più attacchi per lo stesso incantesimo
+            });
+            return;
+          }
+          if (!name) return;
+          out.push({ id: `atk:${name.toLowerCase()}`, kind: 'atk', type: 'Azione', name, dice, sub: '', go: { fld: atkField, i } });
+        });
+      }
+      out.push(...spells.filter((s) => s.ready && !s.entry.atk).map((s) => s.entry));
       // privilegi a cui è stato dato un tipo di azione
       for (const ff of featFields) {
         if (!visibleSec(ff)) continue;
@@ -1409,7 +1455,7 @@ const FIELD_RENDERERS = {
       actHead.hidden = actBox.hidden = !any;
       if (!any) { actSig = ''; return false; }
       if (filter && !visible.some((e) => e.type === filter)) filter = '';
-      const next = JSON.stringify([visible.map((e) => [e.id, e.type, e.name, e.sub]), hiddenHere.map((e) => e.id), filter, expanded]);
+      const next = JSON.stringify([visible.map((e) => [e.id, e.type, e.name, e.sub, e.dice, !!e.atk]), hiddenHere.map((e) => e.id), filter, expanded]);
       if (next === actSig) return true;
       actSig = next;
       const counts = Object.fromEntries(ACTION_FILTERS.map((k) => [k, visible.filter((e) => e.type === k).length]));
@@ -1422,9 +1468,9 @@ const FIELD_RENDERERS = {
       const shown = expanded ? list : list.slice(0, SHOWN);
       const rows = shown.map((e) => h('div', { class: 'act-row' },
         h('button', { type: 'button', class: `act-main${e.go ? '' : ' static'}`, title: e.go ? tr('Vai alla voce') : null, onclick: () => goAction(e) },
-          h('span', { class: `act-ico ${e.kind}` }, actIcon(e.kind)),
+          h('span', { class: `act-ico ${e.atk ? 'atk' : e.kind}` }, actIcon(e.kind)), // incantesimo d'attacco: col colore degli attacchi
           h('span', { class: 'act-txt' }, h('strong', {}, e.name),
-            h('small', {}, [filter ? '' : tr(e.type), e.sub].filter(Boolean).join(' · ')))),
+            h('small', {}, [filter ? '' : tr(e.type), e.dice ? h('b', { class: 'act-dice' }, e.dice) : '', e.sub].filter(Boolean).flatMap((x, k) => (k ? [' · ', x] : [x]))))),
         h('button', { type: 'button', class: 'act-hide', title: tr('Togli da questa sezione'), 'aria-label': tr('Togli {nome} da questa sezione', { nome: e.name }),
           onclick: () => { setHidden([...hiddenList(), e.id]); toast(tr('{nome} tolto dalle azioni disponibili', { nome: e.name })); } }, icon('x'))));
       const more = list.length > SHOWN ? h('button', { type: 'button', class: 'act-more', onclick: () => { expanded = !expanded; actSig = ''; drawActions(ctx.getEngine()); } },
@@ -1492,8 +1538,10 @@ const FIELD_RENDERERS = {
         return h('div', { class: 'counter-row' },
           h('div', { class: 'counter-name' }, h('strong', {}, c.nome || tr('Contatore')),
             c.ricarica ? h('small', {}, tr(c.ricarica).toLowerCase()) : null),
-          mx.ok
-            ? usesControl({ max: mx.value, used: Math.min(c.usati, mx.value), label: c.nome,
+          c.conta != null ? tallyControl({ value: c.conta, label: c.nome, // senza massimo: solo il numero
+            getValue: () => itemAt(path)?.contatori[k]?.conta ?? 0,
+            onChange: (v) => change(path, (x) => { x.contatori[k].conta = v; }) })
+            : mx.ok ? usesControl({ max: mx.value, used: Math.min(c.usati, mx.value), label: c.nome,
               getUsed: () => Math.min(itemAt(path)?.contatori[k]?.usati ?? 0, mx.value),
               onChange: (used) => change(path, (x) => { x.contatori[k].usati = used; }) })
             : h('span', { class: 'val err', title: mx.error }, '⚠'),
@@ -1513,7 +1561,8 @@ const FIELD_RENDERERS = {
     const toggleBtn = (it, path, cls) => h('button', {
       type: 'button', class: cls, 'aria-expanded': String(it.aperto),
       onclick: () => change(path, (x) => { x.aperto = !x.aperto; }),
-    }, icon('down'), h('span', {}, it.nome || tr('Senza nome')),
+    }, icon('down'), h('span', { class: 'feat-title' }, h('span', {}, it.nome || tr('Senza nome')),
+      it.azione ? h('small', { class: 'feat-act' }, tr(it.azione)) : null), // con cosa si usa, anche senza contatore
     !it.aperto && it.figli.length ? h('small', { class: 'feat-count' }, `${it.figli.length}`) : null);
 
     // nelle schede di appunti il testo si scrive direttamente, senza ridisegnare la lista
@@ -1522,16 +1571,21 @@ const FIELD_RENDERERS = {
       set: (v) => { const next = items(); if (next[i]) { next[i].testo = v; ctx.set(f.key, next); } },
       placeholder: tr(f.textPlaceholder) || tr('Tocca per scrivere…'), rows: 4, label: it.nome,
     });
-    const body = (it, path) => notebook && !ctx.print ? notebookText(it, path[0]) : [
-      counters(it, path),
-      it.testo.trim() ? h('div', { class: 'feat-text' }, richText(it.testo, ctx.print ? {} : {
+    // il contatore principale sta accanto al titolo, se è la prima parte o se il privilegio è chiuso;
+    // altrimenti scende al posto scelto, in una riga sua
+    const usesInHead = (it) => !it.aperto || shownParts(it)[0] === 'usi';
+    const body = (it, path) => notebook && !ctx.print ? notebookText(it, path[0]) : shownParts(it).map((p) => ({
+      usi: () => { const u = usesInHead(it) ? null : itemUses(it, path); return u ? h('div', { class: 'feat-uses' }, h('span', { class: 'lbl' }, it.conta != null ? tr('Contatore') : tr('Usi')), u) : null; },
+      contatori: () => counters(it, path),
+      testo: () => (it.testo.trim() ? h('div', { class: 'feat-text' }, richText(it.testo, ctx.print ? {} : {
         onImageSize: (id, pct) => change(path, (x) => { x.testo = setImageSize(x.testo, id, pct); }),
         onTableEdit: (n, table) => change(path, (x) => { x.testo = replaceTable(x.testo, n, table); }),
-      })) : null,
-    ];
+      })) : null),
+      figli: () => it.figli.map((c, j) => child(c, [...path, j])),
+    })[p]());
 
     const child = (it, path) => h('div', { class: `feat-child${it.aperto ? ' open' : ''}` },
-      h('div', { class: 'feat-child-head' }, toggleBtn(it, path, 'feat-toggle feat-toggle-child'), itemUses(it, path), editBtn(it, path)),
+      h('div', { class: 'feat-child-head' }, toggleBtn(it, path, 'feat-toggle feat-toggle-child'), usesInHead(it) ? itemUses(it, path) : null, editBtn(it, path)),
       it.aperto ? h('div', { class: 'feat-child-body' }, body(it, path)) : null);
 
     const item = (it, i) => {
@@ -1539,15 +1593,9 @@ const FIELD_RENDERERS = {
       // nel diario, una voce chiusa mostra le prime righe come anteprima
       const preview = simple && !it.aperto && it.testo.trim() ? h('p', { class: 'feat-preview' }, plainText(it.testo)) : null;
       return h('div', { class: `feat${it.aperto ? ' open' : ''}` },
-        h('div', { class: 'feat-head' }, toggleBtn(it, path, 'feat-toggle'), itemUses(it, path), editBtn(it, path)),
+        h('div', { class: 'feat-head' }, toggleBtn(it, path, 'feat-toggle'), usesInHead(it) ? itemUses(it, path) : null, editBtn(it, path)),
         preview,
-        it.aperto ? h('div', { class: 'feat-body' },
-          body(it, path),
-          it.figli.map((c, j) => child(c, [i, j])),
-          simple ? null : h('button', { type: 'button', class: 'btn ghost small feat-add-child', onclick: async () => {
-            const r = await editFeature(normalizeFeature({}, 1), { child: true, isNew: true });
-            if (r && r !== 'delete') change(path, (x) => { x.figli.push({ ...r, aperto: true }); });
-          } }, icon('plus'), h('span', {}, tr('Sotto-privilegio')))) : null);
+        it.aperto ? h('div', { class: 'feat-body' }, body(it, path)) : null);
     };
 
     const draw = () => {
@@ -1633,7 +1681,7 @@ const FIELD_RENDERERS = {
     const flagOn = (c, row) => (c.derive && (row?.[c.key] === undefined || row?.[c.key] === '') ? derived(c, row) : !!row?.[c.key]);
     const tagCols = cols.filter((c) => c.type === 'checkbox' && c.tag);
     const emptyRow = (extra = {}) => ({
-      ...Object.fromEntries((f.columns || []).filter((c) => c.type !== 'computed' && !c.derive).map((c) => [c.key, c.type === 'checkbox' ? false : c.type === 'select' ? (c.options?.[0] ?? '') : ''])),
+      ...Object.fromEntries((f.columns || []).filter((c) => c.type !== 'computed' && !c.derive).map((c) => [c.key, c.type === 'checkbox' ? false : c.default ?? (c.type === 'select' ? (c.options?.[0] ?? '') : '')])),
       ...extra,
     });
 
@@ -1673,6 +1721,23 @@ const FIELD_RENDERERS = {
           });
           if (c.derive) derivedBoxes.push([c, box]);
           td.append(box);
+        } else if (c.type === 'charges') {
+          // cariche rimaste / massimo, con − e + (come gli usi dei privilegi); il massimo sta nella sua colonna
+          const box = h('div', { class: 'charges' });
+          let seen = '';
+          const drawCharges = () => {
+            const cur = rows()[ri];
+            const ch = cur ? chargesOf(f, cur) : null;
+            const name = rowName(cur) || tr('Incantesimo');
+            const sig = JSON.stringify([ch, name]);
+            if (!ch || sig === seen) return;
+            seen = sig;
+            box.replaceChildren(ctx.print ? h('span', {}, `${ch.left}/${ch.max}`)
+              : usesControl({ max: ch.max, used: ch.used, recharge: ch.recharge === 'Altro' ? '' : ch.recharge, label: name, getUsed: () => chargesOf(f, rows()[ri]).used, onChange: (u) => updateCell(ri, c.key, u) }));
+          };
+          drawCharges();
+          rowUpdaters.push(drawCharges);
+          td.append(box);
         } else if (c.type === 'ammo') {
           // caricatore: colpi rimasti / capienza (c.max = chiave della capienza). − toglie un colpo,
           // ↺ ricarica (torna alla capienza). Solo un contatore: il conto lo fa il giocatore
@@ -1703,13 +1768,28 @@ const FIELD_RENDERERS = {
         } else {
           const input = h('input', { type: 'text', class: 'input', value: v ?? '', 'aria-label': tr(c.label), oninput: (e) => { updateCell(ri, c.key, e.target.value); if (derivedBoxes.length || tagCols.length) refresh(); } });
           // ricerca nell'elenco importato (es. incantesimi): sceglierne uno compila la riga
+          // testo con formule (es. "1d20 + @comp"): si vede il risultato; toccandolo si modifica la formula
+          if (c.calc) {
+            const showCalc = () => {
+              if (isFocused(input)) return;
+              const src = String(rows()[ri]?.[c.key] ?? '');
+              const r = calcText(src, ctx.getEngine().resolver());
+              if (input.value !== r.value) input.value = r.value;
+              input.classList.toggle('calc', r.live && r.ok);
+              input.classList.toggle('calc-err', !r.ok);
+              input.title = !r.ok ? r.error : r.live ? src : '';
+            };
+            input.addEventListener('focus', () => { const src = String(rows()[ri]?.[c.key] ?? ''); if (input.value !== src) input.value = src; input.classList.remove('calc', 'calc-err'); });
+            input.addEventListener('blur', () => setTimeout(showCalc));
+            rowUpdaters.push(showCalc);
+          }
           if (c.lookup?.source === 'incantesimi') attachSpellLookup(input, c.lookup, ctx, (sp) => fillFromSpell(ri, c, sp));
           // cast: pulsante per lanciare l'incantesimo (consuma lo slot), a sinistra del nome
           if (f.cast && c === cols.find((x) => x.type === 'text') && !ctx.print) {
             td.classList.add('with-emoji', 'with-cast');
             // il pulsante mostra il livello (T = trucchetto), come nell'elenco degli incantesimi
             const lv = Math.floor(toNum(row[groupCol?.key || 'liv'])) || 0;
-            td.append(h('button', { type: 'button', class: `cast-btn${lv ? '' : ' cantrip'}`, title: tr('Lancia'), 'aria-label': tr('Lancia'), onclick: () => castSpell(ri) }, lv ? String(lv) : 'T'));
+            td.append(h('button', { type: 'button', class: `cast-btn${lv || f.cast.charges ? '' : ' cantrip'}`, title: tr('Lancia'), 'aria-label': tr('Lancia'), onclick: () => (f.cast.charges ? castCharged(ri) : castSpell(ri)) }, f.cast.charges ? conditionIcon('palmo') : lv ? String(lv) : 'T'));
           }
           // emoji: icona facoltativa a sinistra del nome (es. gli oggetti dell'inventario)
           if (c.emoji && !ctx.print) {
@@ -1718,6 +1798,35 @@ const FIELD_RENDERERS = {
           } else if (c.emoji && row[c.emoji]) {
             td.classList.add('with-emoji');
             td.append(h('span', { class: 'cell-emoji' }, row[c.emoji]));
+          }
+          // attacco che è anche un incantesimo: pulsante per collegarlo, a sinistra del nome
+          if (c.spellLink && !ctx.print) {
+            td.classList.add('with-emoji');
+            const link = h('button', { type: 'button', class: 'cell-emoji emoji-btn spell-link', onclick: async () => {
+              const cur = rows()[ri] || {};
+              const r = await pickSpell(ctx, { current: cur[c.spellLink] || '', attack: rowName(cur) });
+              if (r === null) return;
+              const next = structuredClone(rows());
+              next[ri] = { ...next[ri], [c.spellLink]: r || undefined };
+              if (r && !rowName(next[ri])) { next[ri][c.key] = r; input.value = r; }
+              commit(next);
+            } });
+            const drawLink = () => {
+              const spell = rows()[ri]?.[c.spellLink] || '';
+              link.classList.toggle('on', !!spell);
+              link.replaceChildren(conditionIcon(spell ? 'pergamena' : 'azione')); // attacco normale: la mano; collegato: la pergamena
+              link.title = spell ? tr('Incantesimo: {nome}', { nome: spell }) : tr('Collega a un incantesimo');
+              link.setAttribute('aria-label', link.title);
+            };
+            drawLink();
+            rowUpdaters.push(drawLink);
+            td.append(link);
+          }
+          // incantesimo rinominato: gli attacchi collegati lo seguono
+          if (f.cast && c === cols.find((x) => x.type === 'text')) {
+            let before = v ?? '';
+            input.addEventListener('focus', () => { before = rows()[ri]?.[c.key] ?? ''; });
+            input.addEventListener('change', () => { followSpell(before, input.value); before = input.value || before; });
           }
           td.append(input);
           // etichette sul nome (prima colonna di testo)
@@ -1731,6 +1840,42 @@ const FIELD_RENDERERS = {
         onclick: () => { const next = structuredClone(rows()); next.splice(ri, 1); commit(next); rebuild(); },
       }, icon('x'))));
       return line;
+    };
+
+    const followSpell = (from, to) => {
+      const next = relinkAttacks(ctx.values.attacchi, from, to);
+      if (next) ctx.set('attacchi', next);
+    };
+    // dopo il lancio: se l'incantesimo è collegato a un attacco, porta lì e lo evidenzia (per colpire e danni)
+    const showAttack = (name) => {
+      const root = wrap.closest('.sheet');
+      const sec = ctx.system.sections.find((s) => (s.fields || []).some((x) => x.key === 'attacchi'));
+      const trs = sec && root ? root.querySelectorAll(`.sec[data-sec="${sec.id}"] table.list tbody tr`) : [];
+      const found = attacksOfSpell(ctx.values.attacchi, name).map((i) => trs[i]).filter(Boolean);
+      if (!found.length) return;
+      reveal(root, { el: found[0], name: '', where: '', tab: '' });
+      setTimeout(() => found.slice(1).forEach((el) => highlight(el)), 60); // più attacchi per lo stesso incantesimo
+    };
+
+    // ---- lanciare un incantesimo a cariche: ne consuma una, senza toccare gli slot
+    const castCharged = async (ri) => {
+      const row = rows()[ri];
+      if (!row) return;
+      const name = rowName(row) || tr('Incantesimo');
+      const ch = chargesOf(f, row);
+      if (!ch.left) { toast(tr('{nome}: cariche finite', { nome: name }), 'error'); return; }
+      const concCol = cols.find((c) => c.derive === 'concentration');
+      const conc = concCol ? flagOn(concCol, row) : needsConcentration(row.durata);
+      const prev = String(ctx.values._concentrazione || '').trim();
+      // si perderebbe la concentrazione su un altro incantesimo: prima si chiede
+      if (conc && prev && prev !== name && !(await confirmDialog(tr('Lancia {nome}', { nome: name }), tr('Richiede concentrazione: smetterai di concentrarti su {nome}.', { nome: prev }), tr('Lancia')))) return;
+      ctx.batch(tr('Lancia {nome}', { nome: name }), () => {
+        updateCell(ri, f.charges.used, ch.used + 1);
+        if (conc) ctx.set('_concentrazione', name);
+      });
+      const what = tr('{nome}: cariche rimaste {n} di {tot}', { nome: name, n: ch.left - 1, tot: ch.max });
+      toast(conc ? `${what} · ${tr('concentrazione')}` : what, 'ok');
+      showAttack(name);
     };
 
     // ---- lanciare un incantesimo: sceglie lo slot (dal livello dell'incantesimo in su) e lo consuma
@@ -1808,6 +1953,7 @@ const FIELD_RENDERERS = {
       });
       const what = slot ? tr('{nome}: usato uno slot di {liv}', { nome: name, liv: tr('{n}° livello', { n: slot.k }) }) : tr('Hai lanciato {nome}', { nome: name });
       toast(conc ? `${what} · ${tr('concentrazione')}` : what, 'ok');
+      showAttack(name);
     };
 
     // valori da copiare dall'elenco incantesimi nella riga `cur`
@@ -1828,8 +1974,10 @@ const FIELD_RENDERERS = {
     const fillFromSpell = (ri, c, sp) => {
       const fill = spellFill(c, sp, rows()[ri] || {});
       const next = structuredClone(rows());
+      const before = next[ri]?.[c.key];
       next[ri] = { ...next[ri], ...fill };
       commit(next);
+      if (f.cast) followSpell(before, fill[c.key]);
       if (groupCol && fill[groupCol.key] !== undefined) setOpen(fill[groupCol.key], true);
       rebuild();
     };
@@ -1954,7 +2102,7 @@ const FIELD_RENDERERS = {
     const draw = () => {
       const all = rows().map((row, ri) => ({ row, ri }));
       if (!groupCol) {
-        body.replaceChildren(table(all), addButton(tr('Aggiungi riga'), {}));
+        body.replaceChildren(table(all), addButton(f.charges ? tr(f.addLabel) : tr('Aggiungi riga'), {}));
         return;
       }
       const shownGroups = visibleGroups();
@@ -2110,7 +2258,7 @@ async function editNotebookTab(it, isNew = false) {
 // uses: anche in una voce semplice si possono dare gli usi (es. le voci dei compagni)
 export async function editFeature(it, { child = false, isNew = false, simple = false, uses = false, ph = null } = {}) {
   const nome = h('input', { class: 'input', type: 'text', value: it.nome, placeholder: ph?.name || (simple ? tr('es. Sessione 4 · La cripta') : child ? tr('es. Metamagia') : tr('es. Sorgente di Magia')) });
-  const testo = richEditor({ value: it.testo, rows: 8, placeholder: ph?.text || (simple ? tr('Cosa è successo…') : tr('Descrizione…')) });
+  const testo = richEditor({ value: it.testo, rows: simple ? 8 : 5, placeholder: ph?.text || (simple ? tr('Cosa è successo…') : tr('Descrizione…')) });
   const usi = h('input', { class: 'input num', type: 'number', min: 0, max: MAX_USES, inputmode: 'numeric', value: it.usi || '', placeholder: '0' });
   const ricarica = rechargeSelect(it.ricarica);
   // tipo di contatore: usi con un massimo (rotellina) oppure un numero senza massimo
@@ -2127,24 +2275,82 @@ export async function editFeature(it, { child = false, isNew = false, simple = f
   // tabella dei contatori (es. Punti Stregoneria)
   const rows = it.contatori.map((c) => ({ ...c }));
   const countersBox = h('div', { class: 'counters-edit' });
-  const drawCounters = () => countersBox.replaceChildren(...[
+  // senza massimo è un conteggio libero: non si recupera, quindi la scelta della ricarica si spegne
+  const syncRecharge = (el, c) => { const s = el.querySelector('select'); s.disabled = !c.max; s.title = c.max ? '' : tr('Senza massimo non c\'è niente da recuperare'); };
+  const drawCounters = () => { countersBox.replaceChildren(...[
     rows.length ? h('div', { class: 'counter-edit-row head' }, ['Nome', 'Massimo', 'Si recupera con', 'Nota', ''].map((x) => h('span', { class: 'lbl' }, tr(x)))) : null,
-    ...rows.map((c, k) => h('div', { class: 'counter-edit-row' },
+    ...rows.map((c, k) => { const el = h('div', { class: 'counter-edit-row' },
       h('input', { class: 'input', value: c.nome, placeholder: tr('Nome'), 'aria-label': tr('Nome contatore'), oninput: (e) => { c.nome = e.target.value; } }),
-      h('input', { class: 'input mono', value: c.max, placeholder: tr('Massimo'), 'aria-label': tr('Massimo'), title: tr('Un numero oppure una formula, es. @livello'), oninput: (e) => { c.max = e.target.value.trim(); } }),
+      h('input', { class: 'input mono', value: c.max, placeholder: tr('Massimo'), 'aria-label': tr('Massimo'), title: tr('Un numero oppure una formula, es. @livello'), oninput: (e) => { c.max = e.target.value.trim(); syncRecharge(el, c); } }),
       (() => { const sel = rechargeSelect(c.ricarica, tr('Si recupera con…')); sel.setAttribute('aria-label', tr('Si recupera con')); sel.addEventListener('change', () => { c.ricarica = sel.value; }); return sel; })(),
       h('input', { class: 'input', value: c.nota, placeholder: tr('Nota'), 'aria-label': tr('Nota'), oninput: (e) => { c.nota = e.target.value; } }),
-      h('button', { type: 'button', class: 'btn ghost sq small danger', title: tr('Elimina contatore'), 'aria-label': tr('Elimina contatore'), onclick: () => { rows.splice(k, 1); drawCounters(); } }, icon('x')))),
-    h('button', { type: 'button', class: 'btn ghost small', onclick: () => { rows.push(normalizeCounter({})); drawCounters(); countersBox.querySelector('.counter-edit-row:last-of-type input')?.focus(); } },
-      icon('plus'), h('span', {}, tr('Aggiungi contatore'))),
-  ].filter(Boolean));
-  drawCounters();
+      h('button', { type: 'button', class: 'btn ghost sq small danger', title: tr('Elimina contatore'), 'aria-label': tr('Elimina contatore'), onclick: () => { rows.splice(k, 1); drawCounters(); } }, icon('x'))); syncRecharge(el, c); return el; }),
+    rows.length ? h('small', { class: 'hint' }, tr('Massimo: un numero o una formula come @livello. Vuoto = contatore libero, da 0 in su.')) : null,
+  ].filter(Boolean)); drawOrder(); };
+  const addCounter = () => { rows.push(normalizeCounter({})); drawCounters(); [...countersBox.querySelectorAll('.counter-edit-row')].pop().querySelector('input').focus(); };
 
-  // i campi degli usi spariscono col contatore senza massimo
+  // sotto-privilegi: si aggiungono, si aprono per modificarli e si mettono in ordine da qui (salvati insieme al privilegio)
+  const figli = [...(it.figli || [])];
+  const kidsBox = h('div', { class: 'feat-order' });
+  const editKid = async (k) => {
+    const r = await editFeature(figli[k] || normalizeFeature({}, 1), { child: true, isNew: !figli[k] });
+    if (!r) return;
+    if (r === 'delete') figli.splice(k, 1); else if (figli[k]) figli[k] = { ...figli[k], ...r }; else figli.push({ ...r, aperto: true });
+    drawKids();
+  };
+  // elenco con le frecce per spostare: label(i) = nome o pulsante della riga, swap(i, j) = scambia
+  const sortRows = (box, n, name, label, swap) => {
+    const draw = () => box.replaceChildren(...Array.from({ length: n() }, (_, i) => {
+      const move = (d) => h('button', { type: 'button', class: 'btn ghost sq small', disabled: i + d < 0 || i + d >= n(), 'aria-label': tr(d < 0 ? 'Sposta su: {nome}' : 'Sposta giù: {nome}', { nome: name(i) }),
+        onclick: () => {
+          swap(i, i + d);
+          draw();
+          const btns = box.children[i + d].querySelectorAll('.btn.sq'); // il tasto resta sotto mano nella riga spostata
+          (btns[d < 0 ? 0 : 1].disabled ? btns[d < 0 ? 1 : 0] : btns[d < 0 ? 0 : 1]).focus();
+        } }, icon(d < 0 ? 'up' : 'down'));
+      return h('div', { class: 'feat-order-row' }, label(i), move(-1), move(1));
+    }));
+    return draw;
+  };
+  const kidName = (i) => figli[i].nome || tr('Senza nome');
+  const sortKids = sortRows(kidsBox, () => figli.length, kidName,
+    (i) => h('button', { type: 'button', class: 'feat-order-name', title: tr('Modifica'), onclick: () => editKid(i) }, h('span', {}, kidName(i)), icon('edit')),
+    (i, j) => { [figli[i], figli[j]] = [figli[j], figli[i]]; });
+  const drawKids = () => { sortKids(); kidsBox.hidden = !figli.length; drawOrder(); };
+
+  // in che ordine si vedono le parti del privilegio aperto: in elenco solo quelle che ci sono
+  const parts = [...partsOf(it)];
+  const PART_NAMES = { usi: 'Usi del privilegio', contatori: 'Contatori', testo: 'Descrizione', figli: 'Sotto-privilegi' };
+  const orderBox = h('div', { class: 'feat-order' });
+  const here = () => parts.filter((p) => ({ usi: attivo.checked, contatori: rows.length, testo: true, figli: figli.length })[p]);
+  const sortParts = sortRows(orderBox, () => here().length, (i) => tr(PART_NAMES[here()[i]]),
+    (i) => h('span', { class: 'feat-order-name' }, tr(PART_NAMES[here()[i]])),
+    (i, j) => { const l = here(), a = parts.indexOf(l[i]), b = parts.indexOf(l[j]); [parts[a], parts[b]] = [parts[b], parts[a]]; });
+  const drawOrder = () => { sortParts(); orderSec.hidden = here().length < 2; };
+
+  // il contatore principale si accende o si toglie; spento, i suoi campi spariscono (e anche gli usi, se è senza massimo)
+  const attivo = h('input', { type: 'checkbox', class: 'switch', checked: it.conta != null || it.usi > 0 });
+  const tipoField = field(tr('Tipo'), tipo);
   const usesFields = [field(tr('Usi'), usi), field(tr('Dado'), dado), field(tr('Si recupera con'), ricarica)];
-  const syncTipo = () => usesFields.forEach((f) => { f.hidden = tipo.value === 'libero'; });
+  const syncTipo = () => {
+    tipoField.hidden = !attivo.checked;
+    usesFields.forEach((f) => { f.hidden = !attivo.checked || tipo.value === 'libero'; });
+    if (attivo.checked && tipo.value === 'usi' && !(Number(usi.value) > 0)) usi.value = '1'; // acceso: almeno un uso, altrimenti non si vedrebbe
+  };
   tipo.addEventListener('change', syncTipo);
-  syncTipo();
+
+  // la finestra è divisa in riquadri: a sinistra cosa si regola, a destra il comando che lo accende o lo aggiunge
+  const section = (title, control, ...content) => h('div', { class: 'feat-sec' }, h('div', { class: 'feat-sec-head' }, h('strong', {}, title), control), ...content);
+  const addBtn = (label, onclick) => h('button', { type: 'button', class: 'btn ghost small', 'aria-label': label, onclick }, icon('plus'), h('span', {}, tr('Aggiungi')));
+  const orderSec = section(tr('Ordine'), h('small', { class: 'hint' }, tr('Gli usi, se sono i primi, stanno accanto al titolo.')), orderBox);
+  const usesRow = h('div', { class: 'feat-form-row' }, tipoField, ...usesFields);
+  attivo.setAttribute('aria-label', tr(simple ? 'Voce a usi' : 'Privilegio a usi'));
+  azione.setAttribute('aria-label', tr('Si usa con'));
+  const syncAll = () => { syncTipo(); usesRow.hidden = !attivo.checked; drawOrder(); };
+  attivo.addEventListener('change', syncAll);
+  syncAll();
+  drawCounters();
+  drawKids();
 
   const r = await modal({
     title: simple ? (isNew ? tr('Nuova voce') : tr('Modifica voce')) : isNew ? (child ? tr('Nuovo sotto-privilegio') : tr('Nuovo privilegio')) : tr('Modifica: {nome}', { nome: it.nome || tr('privilegio') }),
@@ -2152,14 +2358,14 @@ export async function editFeature(it, { child = false, isNew = false, simple = f
     body: h('div', { class: 'stack gap' },
       field(simple ? tr('Titolo') : tr('Nome'), nome),
       h('div', { class: 'stack' }, h('span', { class: 'lbl' }, simple ? tr('Testo') : tr('Descrizione')), testo.el),
-      simple && !uses ? null : h('div', { class: 'feat-form-row' },
-        field(tr('Contatore'), tipo),
-        ...usesFields,
-        simple ? null : field(tr('Si usa con'), azione)),
-      simple ? null : h('div', { class: 'stack' },
-        h('span', { class: 'lbl' }, tr('Contatori')),
-        h('small', { class: 'hint' }, tr('Risorse con un proprio massimo, mostrate come tabella dentro il privilegio (es. Punti Stregoneria). Il massimo può essere una formula come @livello.')),
-        countersBox)),
+      simple && !uses ? null : h('div', { class: 'feat-secs' },
+        section(tr(simple ? 'Voce a usi' : 'Privilegio a usi'), attivo, usesRow),
+        ...(simple ? [] : [
+          section(tr('Si usa con'), azione),
+          section(tr('Contatori'), addBtn(tr('Aggiungi contatore'), addCounter), countersBox),
+          child ? null : section(tr('Sotto-privilegi'), addBtn(tr('Nuovo sotto-privilegio'), () => editKid(figli.length)), kidsBox),
+          orderSec,
+        ].filter(Boolean)))),
     actions: [
       isNew ? null : { label: tr('Elimina'), value: 'delete', cls: 'danger' },
       { label: tr('Annulla'), value: null },
@@ -2172,13 +2378,52 @@ export async function editFeature(it, { child = false, isNew = false, simple = f
     return (await confirmDialog(tr('Eliminare il privilegio?'), tr(msg, { nome: it.nome || tr('Senza nome'), n: it.figli?.length }), tr('Elimina'), true)) ? 'delete' : null;
   }
   if (r !== 'save') return null;
-  const libero = (!simple || uses) && tipo.value === 'libero';
-  const n = libero ? 0 : Math.max(0, Math.min(MAX_USES, Math.floor(Number(usi.value) || 0)));
+  const conContatore = (!simple || uses) && attivo.checked;
+  const libero = conContatore && tipo.value === 'libero';
+  const n = libero || !conContatore ? 0 : Math.max(0, Math.min(MAX_USES, Math.floor(Number(usi.value) || 0)));
   return {
-    conta: libero ? (it.conta ?? 0) : undefined, // undefined: tolto se si torna agli usi
-    nome: nome.value.trim() || tr('Senza nome'), testo: testo.value, usi: n, usati: Math.min(it.usati, n), ricarica: ricarica.value, dado: n ? dado.value : '', azione: simple ? '' : azione.value,
+    conta: libero ? (it.conta ?? 0) : undefined, // undefined: tolto se si torna agli usi o si spegne
+    ...(simple || child ? {} : { figli }),
+    ordine: simple || parts.join() === FEAT_PARTS.join() ? undefined : [...parts],
+    nome: nome.value.trim() || tr('Senza nome'), testo: testo.value, usi: n, usati: Math.min(it.usati, n), ricarica: n ? ricarica.value : '', dado: n ? dado.value : '', azione: simple ? '' : azione.value,
     contatori: rows.filter((c) => c.nome.trim() || c.max).map((c) => normalizeCounter({ ...c, nome: c.nome.trim() || tr('Contatore') })),
   };
+}
+
+// Sceglie l'incantesimo della scheda a cui collegare un attacco. Restituisce il nome, '' (scollega) o null (annulla).
+async function pickSpell(ctx, { current, attack }) {
+  const eng = ctx.getEngine();
+  const found = new Map();
+  for (const sf of spellLists(ctx.system)) {
+    const sec = ctx.system.sections.find((s) => (s.fields || []).includes(sf));
+    if ((sec?.option && !ctx.options?.[sec.option]) || (sec?.showIf && !eng.visible(sec.showIf)) || (sf.showIf && !eng.visible(sf.showIf))) continue;
+    for (const r of Array.isArray(ctx.values[sf.key]) ? ctx.values[sf.key] : []) {
+      const name = String(r?.nome || '').trim();
+      if (name && !found.has(name.toLowerCase())) found.set(name.toLowerCase(), { name, liv: Math.floor(toNum(r.liv)) || 0 });
+    }
+  }
+  const spells = [...found.values()].sort((a, b) => a.liv - b.liv || a.name.localeCompare(b.name));
+  // già scelto: quello collegato, o quello che si chiama come l'attacco
+  let pick = (found.get(current.toLowerCase()) || found.get(attack.toLowerCase()))?.name || '';
+  const rows = spells.map((s) => h('label', { class: 'act-pick', dataset: { n: s.name.toLowerCase() } },
+    h('input', { type: 'radio', name: 'spell-link', class: 'act-pick-box', checked: s.name === pick, onchange: () => { pick = s.name; } }),
+    h('span', { class: 'act-txt' }, h('strong', {}, s.name), h('small', {}, s.liv ? tr('{n}° livello', { n: s.liv }) : tr('Trucchetto')))));
+  const search = spells.length > 8 ? h('input', { class: 'input', type: 'search', placeholder: tr('Cerca incantesimo…'), 'aria-label': tr('Cerca incantesimo…'),
+    oninput: (e) => { const q = e.target.value.trim().toLowerCase(); rows.forEach((r) => { r.hidden = !r.dataset.n.includes(q); }); } }) : null;
+  const r = await modal({
+    title: tr('Collega a un incantesimo'), outside: true,
+    body: h('div', { class: 'stack gap' },
+      h('p', { class: 'muted small' }, spells.length
+        ? tr('Nelle azioni disponibili compare solo l\'incantesimo, tra gli attacchi. Quando lo lanci, la scheda ti porta a questo attacco.')
+        : tr('Non ci sono ancora incantesimi nella scheda: aggiungili nella tab Incantesimi.')),
+      search, spells.length ? h('div', { class: 'act-pick-list spell-pick' }, rows) : null),
+    actions: [
+      current ? { label: tr('Scollega'), value: 'off', cls: 'danger' } : null,
+      { label: tr('Annulla'), value: null },
+      spells.length ? { label: tr('Collega'), value: 'ok', cls: 'primary' } : null,
+    ].filter(Boolean),
+  });
+  return r === 'off' ? '' : r === 'ok' && pick ? pick : null;
 }
 
 // Azioni tolte dalla sezione "Azioni disponibili": si scelgono quelle da rimettere. Restituisce gli id scelti.

@@ -63,10 +63,14 @@ I dadi si tirano veri: l'app tiene la scheda in ordine e sempre a portata di man
   privilegi, storia e note. I valori si calcolano da soli, ma puoi sempre scriverli a mano.
 - **Al tavolo**: PF con i temporanei (trascina la barra o usa + e −), condizioni,
   concentrazione con promemoria del tiro salvezza, slot consumati quando lanci un
-  incantesimo, riposo breve e lungo, effetti a tempo in round (facoltativi, con i
-  preferiti da riusare) e il tasto Annulla.
+  incantesimo, riposo breve e lungo, effetti da un menu (quelli pronti, i
+  tuoi preferiti o uno nuovo) e il tasto Annulla.
 - **Risorse e azioni**: slot, usi dei privilegi, incantesimi e attacchi che puoi usare
   nel turno, tutti in un riquadro. Toccandone uno vai alla sua voce nella scheda.
+- **Attacchi e incantesimi collegati**: se un incantesimo è anche un attacco, quando lo
+  lanci arrivi subito ai dadi da tirare.
+- **Formule**: scrivi `1d8 + @for_mod` nei danni e il valore resta aggiornato da solo.
+  La guida è nelle impostazioni.
 - **Comoda da usare**: cerca nella scheda per nome e bloccala per non modificarla per
   sbaglio.
 - **Livelli**: sali o scendi di livello con un riepilogo di cosa cambia. Supporta anche

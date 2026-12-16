@@ -55,8 +55,6 @@ export const icon = (name) => {
     play: 'M8 5.5v13l10.5-6.5z',
     pause: 'M9 5v14M15 5v14',
     cut: 'M6 9a3 3 0 100-6 3 3 0 000 6zM6 21a3 3 0 100-6 3 3 0 000 6zM20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12',
-    lock: 'M6 11h12v10H6zM8.5 11V7.5a3.5 3.5 0 017 0V11',
-    unlock: 'M6 11h12v10H6zM8.5 11V7.5a3.5 3.5 0 016.8-1.2',
     swap: 'M4 8h13l-3-3M20 16H7l3 3',
     search: 'M11 18a7 7 0 100-14 7 7 0 000 14zM20 20l-4-4',
     pip: 'M3 5h18v14H3zM12.5 11.5h6v5h-6z',
@@ -177,15 +175,18 @@ export function pickFile(accept = '.json,application/json,.txt,text/plain') { //
 
 /** Menu a tendina semplice. items: [{label, icon, onClick, danger}]; icon: nome o funzione che crea l'icona */
 export function menuButton(items, { title = t('Altro'), iconName = 'more', label = '' } = {}) {
+  // when: la voce compare solo se la condizione è vera nel momento in cui si apre il menu
   const wrap = h('div', { class: 'menu' });
+  const sometimes = [];
   const list = h('div', { class: 'menu-list', role: 'menu' },
-    items.filter(Boolean).map((it) => h('button', {
+    items.filter(Boolean).map((it) => { const b = h('button', {
       type: 'button', role: 'menuitem', class: `menu-item${it.danger ? ' danger' : ''}`,
       onclick: () => { wrap.classList.remove('open'); it.onClick(); },
-    }, typeof it.icon === 'function' ? it.icon() : it.icon ? icon(it.icon) : null, it.label)));
+    }, typeof it.icon === 'function' ? it.icon() : it.icon ? icon(it.icon) : null, it.label); if (it.when) sometimes.push([b, it.when]); return b; }));
   const trigger = btn(label, (e) => {
     e.stopPropagation();
     wrap.ownerDocument.querySelectorAll('.menu.open').forEach((m) => m !== wrap && m.classList.remove('open'));
+    sometimes.forEach(([b, when]) => { b.hidden = !when(); });
     wrap.classList.toggle('open');
   }, { iconName, title, cls: 'ghost' });
   wrap.append(trigger, list);

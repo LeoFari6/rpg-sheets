@@ -136,6 +136,8 @@ export function renderCounters(f, ctx, wrap) {
   const draw = () => {
     const items = list();
     wrap.hidden = ctx.print && !items.length;
+    const sec = wrap.hidden ? wrap.closest('.sec') : null;
+    if (sec && ![...sec.querySelectorAll('.f')].some((x) => x !== wrap)) sec.hidden = true; // riquadro tutto suo: vuoto non si stampa
     if (box.ownerDocument.activeElement?.matches?.('.ctr-val') && box.contains(box.ownerDocument.activeElement)) return; // si sta scrivendo un valore
     box.replaceChildren(...items.map((c, i) => tallyEl(c, () => list()[i],
       (fn) => change(i, (x, l, j) => (fn === 'delete' ? l.splice(j, 1) : fn(x))))),

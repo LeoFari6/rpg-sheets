@@ -1,15 +1,15 @@
-// Effetti (facoltativi, si attivano dalle impostazioni della scheda): incantesimi, ire,
+// Effetti (in ogni scheda con la barra di stato): incantesimi, ire,
 // ispirazioni ricevute da un compagno, benedizioni, oggetti indossati…
 // Ognuno ha una durata (round, fino a un riposo o finché non lo togli), un testo con cosa fa
 // e, se serve, di quanto cambia alcune statistiche (+2 alla CA…): la scheda le mostra già
 // cambiate, con un segno che dice da quale effetto. Si salvano in _effetti (vedi engine.js).
 // Le durate in round si scrivono solo in round (1 minuto = 10 round si calcola al tavolo), al massimo 600.
 import { h, icon, modal, toast } from './ui.js';
-import { libraryHead } from './library.js';
+import { libraryHead, libraryFrame, libraryRow, markText, normText } from './library.js';
 import { conditionIcon, hasConditionIcon } from './conditions.js';
 import { t } from './i18n.js';
 import { listKey } from './spells.js';
-import { activeEffects, durationOf, effectMods, MODDABLE, MAX_MOD } from './engine.js';
+import { activeEffects, durationOf, effectMods, effectMuls, mulText, MODDABLE, MAX_MOD } from './engine.js';
 
 export const MAX_ROUNDS = 600; // un'ora: il riposo breve li termina comunque
 
@@ -84,6 +84,7 @@ export function moddableGroups(system) {
   const skip = new Set(cfg.skip || []);
   const all = new Map((system.sections || []).flatMap((s) => s.fields || []).filter((f) => f.key).map((f) => [f.key, f]));
   return (system.sections || []).filter((s) => (cfg.sections || []).includes(s.id)).map((s) => ({
+    id: s.id,
     label: cleanLabel(cfg.labels?.[s.id] || s.title || s.id),
     fields: [
       ...(s.fields || []).filter((f) => f.key && MODDABLE.has(f.type) && !f.hidden && !skip.has(f.key)).map((f) => ({ key: f.key, label: cleanLabel(f.label) || f.key })),
@@ -96,19 +97,110 @@ export function moddableGroups(system) {
 export function statLabel(system, key) {
   for (const g of moddableGroups(system)) {
     const f = g.fields.find((x) => x.key === key);
-    if (f) return f.label;
+    const as = system.effects.names?.[g.id]; // es. "Tiro salvezza su Destrezza": da sola sembrerebbe la caratteristica
+    if (f) return as ? t(as, { nome: f.label }) : f.label;
   }
-  return key;
+  const f = (system?.sections || []).flatMap((s) => s.fields || []).find((x) => x.key === key); // es. la velocità, che è un testo
+  return cleanLabel(f?.label) || key;
 }
 
 /** Riassunto delle modifiche: "CA +2 · Forza −1". */
-export const modsSummary = (e, system) => effectMods(e).map((m) => `${statLabel(system, m.key)} ${signed(m.val)}`).join(' · ');
+export const modsSummary = (e, system) => [...effectMods(e).map((m) => `${statLabel(system, m.key)} ${signed(m.val)}`),
+  ...effectMuls(e).map((m) => `${statLabel(system, m.key)} ${mulText(m.mul)}`)].join(' · ');
+
+const newId = () => `ef_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+
+// ---- effetti pronti: li dà la scheda (effects.presets), nome e testo nella lingua in uso ----
+export const presetEffects = (system) => (system?.effects?.presets || []).map(({ id, ...p }) => ({ ...p, preset: id, name: t(p.name), ...(p.testo ? { testo: t(p.testo) } : {}) }));
+/**
+ * Se `e` è un effetto pronto, quello della scheda (con nome, testo e icona di adesso), altrimenti null.
+ * Gli effetti pronti non si modificano: si leggono e si tolgono. Si riconoscono da `preset`
+ * (quelli aggiunti prima che ci fosse, da nome e testo uguali).
+ */
+export const presetOf = (e, system) => presetEffects(system).find((p) => (e?.preset ? e.preset === p.preset
+  : p.name === e?.name && p.testo === e?.testo && !effectMods(e).length)) || null;
 
 /**
- * Finestra per creare o modificare un effetto. `system` serve per scegliere le statistiche.
+ * Menu per scegliere un effetto: i preferiti, quelli pronti della scheda, o uno nuovo.
+ * `active` = effetti già attivi. Restituisce { add: effetto } da attivare subito, { edit: modello }
+ * da aprire prima nella finestra (anche vuoto: effetto nuovo), { open: effetto } già attivo, o null.
+ */
+export async function pickEffect(system, active = []) {
+  const sysId = system?.id;
+  const presets = presetEffects(system);
+  // un preferito tolto con la stella resta in elenco finché il menu è aperto (per rimetterlo)
+  const favs = loadFavEffects(sysId).map((f) => presetOf(f, system) || f);
+  const same = (a) => (b) => favName(a.name) === favName(b.name);
+  let result = null;
+  let q = '';
+  let first = null; // ciò che sceglie Invio
+  const finish = (r) => { result = r; frame.body.closest('form').requestSubmit(); };
+  const frame = libraryFrame({
+    title: t('Aggiungi un effetto'), subtitle: t('Scegline uno pronto, un tuo preferito o creane uno nuovo.'),
+    placeholder: t('Cerca un effetto…'),
+    onQuery: (x) => { q = x; draw(); },
+    onEnter: () => first?.(),
+  });
+  const toggleFav = (e) => {
+    if (isFav(e.name, sysId)) removeFav(e.name, sysId);
+    else {
+      const known = favs.find(same(e)); // il tuo, se lo avevi personalizzato
+      if (!addFav(known || e, sysId)) { toast(t('Al massimo {n} effetti preferiti: togline uno per aggiungerne altri.', { n: MAX_FAVS }), 'error', 4000); return; }
+      if (!known) favs.push(e);
+    }
+    const top = frame.list.scrollTop;
+    draw();
+    frame.list.scrollTop = top;
+  };
+  const row = (e) => {
+    const on = active.find(same(e));
+    const fav = isFav(e.name, sysId);
+    const pick = () => finish(on ? { open: on } : { add: { ...e, id: newId() } });
+    first ||= pick;
+    const starText = fav ? t('Togli «{nome}» dai preferiti', { nome: e.name }) : t('Aggiungi «{nome}» ai preferiti', { nome: e.name });
+    const ready = !!presetOf(e, system); // pronto: niente matita
+    const editText = t('Cambia «{nome}» prima di aggiungerlo', { nome: e.name });
+    return h('div', { class: 'lib-row eff-row' },
+      h('button', { type: 'button', class: 'eff-pick', title: on ? (presetOf(on, system) ? t('Già attivo') : t('Già attivo: tocca per modificarlo')) : t('Usa questo effetto'), onclick: pick },
+        h('span', { class: `lib-badge${on ? ' on' : ''}` }, effectIcon(e)),
+        h('span', { class: 'lib-txt' },
+          h('strong', {}, markText(e.name, q)),
+          h('small', { class: 'clamp' }, [on ? t('Già attivo') : durationOf(e) === 'round' ? fmtDuration(e) : t(DUR_LABEL[durationOf(e)]), modsSummary(e, system), e.testo].filter(Boolean).join(' · ')))),
+      ready ? null : h('button', { type: 'button', class: 'eff-row-btn', title: editText, 'aria-label': editText, onclick: () => finish({ edit: e }) }, icon('edit')),
+      h('button', { type: 'button', class: 'eff-row-btn eff-star', title: starText, 'aria-label': starText, 'aria-pressed': String(fav), onclick: () => toggleFav(e) }, icon('star')));
+  };
+  const group = (title, list, count) => (list.length ? [h('div', { class: 'lib-group' }, title, h('small', {}, count)), ...list.map(row)] : []);
+  function draw() {
+    first = null;
+    const hit = (e) => !q || normText(`${e.name} ${e.testo || ''}`).includes(q);
+    const mine = favs.filter(hit), ready = presets.filter(hit);
+    const rows = [...group(t('Preferiti'), mine, `${loadFavEffects(sysId).length}/${MAX_FAVS}`), ...group(t('Pronti'), ready, String(ready.length))];
+    const typed = frame.input.value.trim().slice(0, 60);
+    if (!rows.length && typed) {
+      const create = () => finish({ edit: { name: typed, durata: 'round' } });
+      first = create;
+      rows.push(libraryRow({ badge: icon('plus'), badgeCls: 'mine', name: typed, sub: t('Crea un effetto con questo nome'), onClick: create, end: h('span', {}) }));
+    } else if (!rows.length) {
+      rows.push(h('div', { class: 'lib-empty' }, h('span', { class: 'lib-empty-ico' }, conditionIcon(system?.effects?.icon) || conditionIcon('effetto')),
+        h('p', {}, t('Qui trovi i tuoi effetti preferiti: creane uno e tocca la stella per ritrovarlo.'))));
+    }
+    frame.list.replaceChildren(...rows);
+  }
+  draw();
+  frame.foot.append(h('span', { class: 'lib-sp' }),
+    h('button', { type: 'button', class: 'btn small primary', onclick: () => finish({ edit: null }) }, icon('plus'), h('span', {}, t('Nuovo effetto'))));
+  const open = modal({ cls: 'lib-modal lib-narrow', wide: true, outside: true, body: frame.body, actions: [{ label: 'ok', value: true, cls: 'primary sys-hidden' }] });
+  frame.input.blur(); // la tastiera si apre solo se tocchi la ricerca (telefono)
+  await open;
+  return result;
+}
+
+/**
+ * Finestra per creare o modificare un effetto. `system` serve per scegliere le statistiche;
+ * `tpl` = modello (pronto o preferito) con cui riempire un effetto nuovo.
  * Restituisce l'effetto, 'remove' se lo togli, null se annulli.
  */
-export async function editEffect(orig, system = null) {
+export async function editEffect(orig, system = null, tpl = null) {
   let result = null;
   const cfg = system?.effects || {}; // testi ed esempi propri della scheda (es. droghe e programmi in Cyberpunk)
   let dur = orig ? durationOf(orig) : 'round';
@@ -132,7 +224,9 @@ export async function editEffect(orig, system = null) {
   drawDur();
 
   // icona (solo se la scheda ne offre, es. i dadi in D&D): "secondo la durata" o una delle icone
-  const icons = (system?.effects?.icons || []).filter(hasConditionIcon);
+  // (più quella che l'effetto ha già, es. da un effetto pronto)
+  const own = (orig || tpl)?.icon;
+  const icons = [...new Set([...(own ? [own] : []), ...(system?.effects?.icons || [])])].filter(hasConditionIcon);
   let ico = icons.includes(orig?.icon) ? orig.icon : '';
   const icoBtns = icons.length ? ['', ...icons].map((id) => h('button', {
     type: 'button', class: 'eff-ico', dataset: { i: id },
@@ -171,8 +265,7 @@ export async function editEffect(orig, system = null) {
       icon('plus'), h('span', {}, t('Cambia una statistica'))) : null);
   drawMods();
 
-  // preferiti: la stella in fondo lo salva (al momento di "Salva"); creando un effetto nuovo,
-  // in alto l'elenco dei preferiti: un tocco riempie la finestra
+  // preferiti: la stella in fondo lo salva (al momento di "Salva"); si ritrovano nel menu (pickEffect)
   const sysId = system?.id;
   let fav = !!orig && isFav(orig.name, sysId);
   const favBtn = h('button', { type: 'button', class: 'btn small ghost eff-fav-btn', onclick: () => {
@@ -199,28 +292,15 @@ export async function editEffect(orig, system = null) {
     drawMods();
     ico = icons.includes(f.icon) ? f.icon : '';
     drawIco();
-    fav = true; drawFav();
+    fav = isFav(f.name, sysId); drawFav();
   };
-  const favBox = h('div', { class: 'eff-field eff-favs' });
-  const drawFavs = () => {
-    const list = orig ? [] : loadFavEffects(sysId);
-    favBox.hidden = !list.length;
-    favBox.replaceChildren(
-      h('span', { class: 'lbl' }, t('Preferiti'), h('small', { class: 'eff-fav-count' }, `${list.length}/${MAX_FAVS}`)),
-      h('div', { class: 'eff-fav-list' }, list.map((f) => h('span', { class: 'eff-fav' },
-        h('button', { type: 'button', class: 'eff-fav-pick', title: [f.testo, modsSummary(f, system)].filter(Boolean).join('\n') || t('Usa questo effetto'), onclick: () => fill(f) },
-          effectIcon(f), h('span', {}, f.name), h('small', {}, fmtDuration(f))),
-        h('button', { type: 'button', class: 'eff-fav-del', title: t('Togli dai preferiti'), 'aria-label': t('Togli «{nome}» dai preferiti', { nome: f.name }),
-          onclick: () => { removeFav(f.name, sysId); if (favName(name.value) === favName(f.name)) { fav = false; drawFav(); } drawFavs(); } }, icon('x'))))));
-  };
-  drawFavs();
-
+  if (!orig && tpl) fill(tpl);
   const read = () => {
     const n = name.value.trim();
     if (!n) return null;
     const r = Math.min(MAX_ROUNDS, Math.round(Number(amount.value) || 0));
     if (dur === 'round' && r <= 0) return null;
-    const out = { id: orig?.id || `ef_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`, name: n, durata: dur };
+    const out = { id: orig?.id || newId(), name: n, durata: dur };
     if (dur === 'round') out.rounds = r;
     if (testo.value.trim()) out.testo = testo.value.trim();
     if (ico) out.icon = ico;
@@ -240,7 +320,6 @@ export async function editEffect(orig, system = null) {
   const body = h('div', { class: 'lib eff' },
     libraryHead(orig ? t('Effetto') : t('Nuovo effetto'), t('Cosa fa, quanto dura e quali statistiche cambia.')),
     h('div', { class: 'eff-body' },
-      favBox,
       h('label', { class: 'eff-field' }, h('span', { class: 'lbl' }, t('Nome')), name),
       h('div', { class: 'eff-field' }, h('span', { class: 'lbl' }, t('Quanto dura')), h('div', { class: 'eff-durs' }, durBtns)),
       roundsBox,
@@ -262,9 +341,14 @@ export async function editEffect(orig, system = null) {
 export const effectIcon = (e) => (e.icon && hasConditionIcon(e.icon) ? conditionIcon(e.icon)
   : durationOf(e) === 'round' ? conditionIcon('clessidra') : durationOf(e) === 'sempre' ? conditionIcon('infinito') : icon('spark'));
 
+/** Un effetto attivo con nome, testo e icona di adesso del suo effetto pronto; durata e round restano i suoi (scalano). */
+export const withPreset = (e, ready) => (ready ? { ...e, name: ready.name, testo: ready.testo, icon: ready.icon } : e);
+
 /** Etichetta di un effetto nella barra di stato (il testo e le modifiche nel suggerimento). */
-export const effectChip = (e, onClick, system = null) => {
-  const tip = [e.testo, modsSummary(e, system)].filter(Boolean).join('\n');
-  return h('button', { type: 'button', class: `st-chip st-eff${durationOf(e) === 'round' ? '' : ' st-eff-long'}`, title: tip || t('Tocca per modificare'), onclick: onClick },
+export const effectChip = (eff, onClick, system = null) => {
+  const ready = presetOf(eff, system);
+  const e = withPreset(eff, ready);
+  const tip = [e.testo, modsSummary(ready || e, system)].filter(Boolean).join('\n');
+  return h('button', { type: 'button', class: `st-chip st-eff${durationOf(e) === 'round' ? '' : ' st-eff-long'}`, title: tip || (ready ? '' : t('Tocca per modificare')), onclick: onClick },
     effectIcon(e), h('span', {}, e.name), h('b', {}, fmtDuration(e)));
 };

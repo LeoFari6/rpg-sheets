@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parse, evaluate, compile, interpolate, formatValue, FormulaError } from '../js/formula.js';
-import { Engine, validateSystem, hasWeight, normalizeFeature, resetFeatureUses, counterMax, applyRest } from '../js/engine.js';
+import { Engine, validateSystem, hasWeight, normalizeFeature, resetFeatureUses, counterMax, applyRest, hasDawn } from '../js/engine.js';
 import { BUILTIN_SYSTEMS } from '../js/systems.js';
 import { parseCSV, spellsFromCSV, searchSpells, spellsToCSV, mergeSpells } from '../js/spells.js';
 import { imageIdsIn, IMG_LINE, unusedFiles } from '../js/images.js';
@@ -205,6 +205,32 @@ test('privilegi: contatori con massimo a formula e riposi', () => {
   const after = resetFeatureUses(dnd, { privilegi_classe: [feat] }, ['Riposo breve', 'Riposo lungo']).privilegi_classe[0];
   assert.equal(after.contatori[0].usati, 0);
   assert.equal(after.contatori[1].usati, 1); // senza ricarica resta com'è
+});
+
+test('privilegi: contatore senza massimo, solo un numero', () => {
+  const dnd = BUILTIN_SYSTEMS.find((s) => s.id === 'dnd5e');
+  const feat = { nome: 'X', contatori: [{ nome: 'Punti', conta: 7, ricarica: 'Alba' }, { nome: 'Vecchio', max: '' }, { nome: 'Con massimo', max: '3', conta: 9 }] };
+  const c = normalizeFeature(feat).contatori;
+  assert.equal(c[0].conta, 7);
+  assert.equal(c[0].ricarica, '');
+  assert.equal(c[1].conta, 0);
+  assert.equal('conta' in c[2], false);
+  assert.deepEqual(resetFeatureUses(dnd, { privilegi_classe: [feat] }, ['Riposo lungo', 'Alba']), {}); // i riposi non lo toccano
+  assert.equal(hasDawn(dnd, { privilegi_classe: [feat] }, {}), false);
+});
+
+test('privilegi: ordine delle parti', async () => {
+  const { partsOf, shownParts, FEAT_PARTS } = await import('../js/engine.js');
+  const order = ['testo', 'figli', 'usi', 'contatori'];
+  assert.deepEqual(normalizeFeature({ nome: 'X', ordine: order }).ordine, order);
+  assert.deepEqual(normalizeFeature({ nome: 'X', figli: [{ nome: 'Y', ordine: order }] }).figli[0].ordine, order);
+  for (const bad of [undefined, FEAT_PARTS, ['nope'], 'x']) {
+    assert.equal('ordine' in normalizeFeature({ nome: 'X', ordine: bad }), false);
+    assert.deepEqual(partsOf({ ordine: bad }), FEAT_PARTS);
+  }
+  assert.deepEqual(partsOf({ ordine: ['testo', 'usi', 'contatori'] }), ['testo', 'usi', 'contatori', 'figli']); // salvato prima dei sotto-privilegi
+  const it = normalizeFeature({ nome: 'X', testo: 'a', conta: 0, ordine: ['contatori', 'usi'] });
+  assert.deepEqual(shownParts(it), ['usi', 'testo']); // senza contatori gli usi sono i primi
 });
 
 test('D&D 5e: caratteristica da incantatore automatica dalla classe', () => {
@@ -876,4 +902,123 @@ test('collegamenti nei testi: lettura e scrittura di [[Nome]]', async () => {
   assert.equal(stripLinks('Vedi [[Sensi]] e [[il drago|Pseudo Drago]].'), 'Vedi Sensi e il drago.');
   assert.deepEqual('a [[b]] c'.split(LINK_SPLIT), ['a ', '[[b]]', ' c']);
   assert.equal(stripLinks('[[non chiuso] e [vuoto]'), '[[non chiuso] e [vuoto]'); // niente collegamenti a metà
+});
+
+test('incantesimi a cariche: riposo breve, lungo e alba recuperano solo i loro', () => {
+  const dnd = BUILTIN_SYSTEMS.find((x) => x.id === 'dnd5e');
+  const row = (nome, ricarica) => ({ nome, ricarica, cariche: 3, usate: 2 });
+  const values = { incantesimi_cariche: [row('a', 'Riposo breve'), row('b', 'Riposo lungo'), row('c', 'Alba'), row('d', 'Altro')] };
+  const on = { chargedSpells: true };
+  const used = (kind) => applyRest(dnd, values, kind, on).changes.incantesimi_cariche.map((r) => r.usate);
+  assert.deepEqual(used('breve'), [0, 2, 2, 2]);
+  assert.deepEqual(used('lungo'), [0, 0, 2, 2]);
+  assert.deepEqual(used('alba'), [2, 2, 0, 2]);
+  assert.equal('incantesimi_cariche' in applyRest(dnd, values, 'lungo', {}).changes, false); // sezione spenta: non si tocca
+  assert.equal(hasDawn(dnd, values, on), true);
+  assert.equal(hasDawn(dnd, values, {}), false);
+  assert.equal(hasDawn(dnd, { privilegi_razza: [{ nome: 'x', usi: 1, ricarica: 'Alba' }] }, {}), true);
+});
+
+test('effetti pronti: statistiche e icone esistono, testi tradotti', async () => {
+  const { default: en } = await import('../js/i18n-en.js').then((m) => ({ default: m.default || m.EN || Object.values(m)[0] }));
+  const { hasConditionIcon } = await import('../js/conditions.js');
+  for (const sys of BUILTIN_SYSTEMS) {
+    const keys = new Set(sys.sections.flatMap((s) => s.fields || []).map((f) => f.key));
+    const presets = sys.effects?.presets || [];
+    assert.equal(new Set(presets.map((p) => p.id)).size, presets.length);
+    for (const p of presets) {
+      assert.ok(hasConditionIcon(p.icon), p.id);
+      for (const m of p.mods || []) assert.ok(keys.has(m.key), `${p.id}: ${m.key}`);
+      for (const x of [p.name, p.testo]) assert.ok(en[x], x);
+      if (p.durata === 'round') assert.ok(p.rounds > 0, p.id);
+    }
+  }
+});
+
+test('effetti pronti attivi: i round scalano, nome e icona restano quelli della scheda', async () => {
+  const { presetEffects, presetOf, withPreset, passRounds, fmtDuration } = await import('../js/effects.js');
+  const dnd = BUILTIN_SYSTEMS.find((x) => x.id === 'dnd5e');
+  const start = { ...presetEffects(dnd).find((p) => p.preset === 'benedizione'), id: 'x', icon: 'd4' };
+  const { left } = passRounds([start], 1);
+  const shown = withPreset(left[0], presetOf(left[0], dnd));
+  assert.equal(shown.rounds, 9);
+  assert.match(fmtDuration(shown), /9/);
+  assert.equal(shown.icon, 'benedizione');
+});
+
+test('velocità raddoppiata da un effetto pronto, il testo salvato non cambia', async () => {
+  const { scaleText } = await import('../js/engine.js');
+  assert.equal(scaleText('9 m, volo 7,5 m', 2), '18 m, volo 15 m');
+  assert.equal(scaleText('4,5 m', 1.5), '6,75 m');
+  const dnd = BUILTIN_SYSTEMS.find((x) => x.id === 'dnd5e');
+  const values = { velocita: '10,5 m', _effetti: [{ id: 'x', name: 'Velocità', preset: 'velocita', durata: 'round', rounds: 3 }] };
+  const e = new Engine(dnd, values);
+  assert.equal(e.resolve('velocita'), '21 m');
+  assert.equal(e.resolve('ca'), 12);
+  assert.equal(values.velocita, '10,5 m');
+  assert.equal(new Engine(dnd, { velocita: '9 m' }).resolve('velocita'), '9 m');
+});
+
+test('effetti pronti: Lentezza, Aiuto e Passare senza tracce cambiano i numeri, testi del 2024', () => {
+  for (const id of ['dnd5e', 'dnd2024']) {
+    const sys = BUILTIN_SYSTEMS.find((x) => x.id === id);
+    const base = { velocita: '9 m', pf_max: 20 };
+    const on = { ...base, _effetti: ['lentezza', 'aiuto', 'passare_senza_tracce'].map((p) => ({ id: p, name: p, preset: p, durata: 'sempre' })) };
+    const a = new Engine(sys, base), b = new Engine(sys, on);
+    assert.equal(b.resolve('velocita'), '4,5 m');
+    for (const [k, d] of [['ca', -2], ['ts_des', -2], ['pf_max', 5], ['furtivita', 10]]) assert.equal(b.resolve(k) - a.resolve(k), d, k);
+  }
+  const [p5, p24] = ['dnd5e', 'dnd2024'].map((id) => Object.fromEntries(BUILTIN_SYSTEMS.find((x) => x.id === id).effects.presets.map((p) => [p.id, p])));
+  assert.equal(p5.ira.rounds, 10);
+  assert.equal(p24.ira.rounds, 100);
+  for (const id of ['ira', 'attacco_sconsiderato', 'eroismo']) assert.notEqual(p5[id].testo, p24[id].testo);
+});
+
+test('punti ferita sotto zero: salute, dadi vita e discesa di livello', async () => {
+  const { spendHitDice } = await import('../js/rest.js');
+  const { planLevelDown } = await import('../js/levelup.js');
+  for (const s of BUILTIN_SYSTEMS) assert.equal(s.sections.flatMap((x) => x.fields || []).find((f) => f.key === 'pf').negative, true, s.id);
+  const dnd = BUILTIN_SYSTEMS.find((x) => x.id === 'dnd5e');
+  const values = { classe: 'Guerriero', livello: 3, pf_max: 20, pf: -5 };
+  assert.equal(new Engine(dnd, values).resolve('pf'), -5);
+  assert.equal(spendHitDice(dnd, values, [{ key: 'dv', n: 1, roll: 8 }]).changes.pf, 3);
+  assert.equal(planLevelDown(dnd, values, 1, 6).changes.pf, -5); // già sotto zero: resta com'è
+  const cpr = BUILTIN_SYSTEMS.find((x) => !x.id.startsWith('dnd'));
+  assert.equal(new Engine(cpr, { pf: -3 }).resolve('condizione'), 'Morente');
+});
+
+test('attacchi collegati a un incantesimo', async () => {
+  const { attacksOfSpell, relinkAttacks, spellLists } = await import('../js/engine.js');
+  const atk = [{ nome: 'Spada' }, { nome: 'Raggio', incantesimo: 'Dardo di fuoco' }, { nome: 'Raggio 2', incantesimo: 'dardo di Fuoco ' }];
+  assert.deepEqual(attacksOfSpell(atk, 'Dardo di Fuoco'), [1, 2]);
+  assert.deepEqual(attacksOfSpell(atk, ''), []); // senza nome non si collega a niente
+  assert.deepEqual(attacksOfSpell(undefined, 'x'), []);
+  assert.equal(relinkAttacks(atk, 'Dardo di fuoco', ''), null);
+  assert.equal(relinkAttacks(atk, 'Altro', 'Nuovo'), null);
+  assert.deepEqual(relinkAttacks(atk, 'Dardo di fuoco', 'Nuovo').map((r) => r.incantesimo), [undefined, 'Nuovo', 'Nuovo']);
+  for (const id of ['dnd5e', 'dnd2024']) assert.deepEqual(spellLists(BUILTIN_SYSTEMS.find((x) => x.id === id)).map((f) => f.key), ['incantesimi', 'incantesimi_2', 'incantesimi_3', 'incantesimi_4', 'incantesimi_cariche']);
+});
+
+test('formule dentro un testo (attacchi)', async () => {
+  const { calcText } = await import('../js/formula.js');
+  const vals = { comp: 3, des_mod: 3, for_mod: -1, livello: 5, zero: 0 };
+  const resolve = (n) => { if (!(n in vals)) throw new Error('no'); return vals[n]; };
+  const calc = (s) => calcText(s, resolve).value;
+  for (const [src, out] of [
+    ['1d20+4', '1d20+4'], ['2 mani (1d10)', '2 mani (1d10)'], ['', ''], // senza formule resta com'è
+    ['1d20 + @comp + @des_mod', '1d20 + 6'], ['1d20+@comp+@des_mod+1', '1d20+7'], ['+@comp+@des_mod', '+6'], ['@comp+@des_mod', '6'],
+    ['1d8+@for_mod', '1d8-1'], ['1d8 + @for_mod fuoco', '1d8 - 1 fuoco'], ['1d8+@comp+@for_mod', '1d8+2'], ['1d8-@for_mod', '1d8+1'],
+    ['(@livello)d6', '5d6'], ['ceil(@livello / 2)d6 + 2', '3d6 + 2'], ['if(@livello >= 5, 2, 1)d10', '2d10'], ['@livello * 2 + 1d4', '10 + 1d4'],
+    ['1d8+@des_mod (a due mani 1d10+@des_mod)', '1d8+3 (a due mani 1d10+3)'], ['1d8+@des_mod / 1d10+@des_mod', '1d8+3 / 1d10+3'],
+    ['1d6+@des_mod+2d6+1', '1d6+4+2d6'], ['3x 2d6+@comp', '3x 2d6+3'],
+  ]) assert.equal(calc(src), out, src);
+  assert.deepEqual([calcText('1d8+@boh', resolve).ok, calcText('1d8+@boh', resolve).value], [false, '1d8+@boh']);
+  // valori ed esempi della guida esistono davvero nelle schede
+  const { Engine } = await import('../js/engine.js');
+  const src = (await import('node:fs')).readFileSync(new URL('../js/formula-help.js', import.meta.url), 'utf8');
+  const [dnd, cpr] = [src.slice(src.indexOf('const DND'), src.indexOf('const CPR')), src.slice(src.indexOf('const CPR'), src.indexOf('const familyOf'))];
+  for (const [ids, part] of [[['dnd5e', 'dnd2024'], dnd], [['cyberpunk-red'], cpr]]) for (const id of ids) {
+    const eng = new Engine(BUILTIN_SYSTEMS.find((x) => x.id === id), {});
+    for (const m of part.matchAll(/\['([^']*@[^']*)',/g)) assert.equal(calcText(m[1], eng.resolver()).ok, true, `${id}: ${m[1]}`);
+  }
 });

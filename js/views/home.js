@@ -202,7 +202,7 @@ async function newCharacter(preselected) {
     sysId = picked.id;
     name = picked.name || '';
   }
-  // D&D: prima si scelgono le opzioni facoltative (seconda classe, effetti a tempo…), col nome già scritto
+  // D&D: prima si scelgono le opzioni facoltative (seconda classe, compagni…), col nome già scritto
   const sys = store.system(sysId);
   const pre = sys?.status ? await askCharacterOptions(sys, name) : { name };
   if (!pre) return; // annullato

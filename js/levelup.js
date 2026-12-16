@@ -120,7 +120,7 @@ export function planLevelDown(system, values, n = 1, hp) {
   const hpMax = Number(values.pf_max ?? 10) || 0;
   const newMax = Math.max(1, hpMax - loss);
   const changes = { [cls.levelKey]: cls.level - 1, pf_max: newMax };
-  if (values.pf !== undefined && values.pf !== null && values.pf !== '') changes.pf = Math.min(newMax, Math.max(0, Number(values.pf) - loss));
+  if (values.pf !== undefined && values.pf !== null && values.pf !== '') changes.pf = Math.min(newMax, Math.max(Math.min(0, Number(values.pf)), Number(values.pf) - loss));
   // dimentica l'ultimo livello ricordato di quella classe
   const hist = Array.isArray(values._livelli) ? [...values._livelli] : [];
   for (let i = hist.length - 1; i >= 0; i--) if (hist[i]?.c === n) { hist.splice(i, 1); break; }

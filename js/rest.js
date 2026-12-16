@@ -1,7 +1,7 @@
 // Riepilogo di un riposo (breve o lungo): cosa è stato recuperato, con i valori prima e dopo.
-import { Engine, allFields, normalizeFeature, normalizeCounter, counterMax } from './engine.js';
+import { Engine, allFields, normalizeFeature, normalizeCounter, counterMax, chargesOf } from './engine.js';
 import { interpolate } from './formula.js';
-import { h, modal, toast } from './ui.js';
+import { h, icon, modal, toast } from './ui.js';
 import { t, tValues } from './i18n.js';
 import { effectList } from './effects.js';
 import { classCount } from './systems.js';
@@ -55,15 +55,20 @@ export function describeRest(system, values, changes) {
         walk(itA?.figli, ((b || [])[i] || {}).figli);
       });
       walk(values[key], changes[key]);
+    } else if (f.type === 'list' && f.charges) {
+      // incantesimi a cariche
+      (values[key] || []).forEach((r, i) => {
+        add({ label: String(r?.nome || '').trim() || t('Senza nome'), from: chargesOf(f, r).left, to: chargesOf(f, changes[key]?.[i] || r).left, hint: t('cariche') });
+      });
     }
   }
   return items;
 }
 
-/** Mostra il riepilogo del riposo. `kind` = "breve" | "lungo". */
+/** Mostra il riepilogo del riposo. `kind` = "breve" | "lungo" | "alba". */
 export function showRestRecap(system, values, changes, kind) {
   const items = describeRest(system, values, changes);
-  const title = kind === 'breve' ? t('Riposo breve') : t('Riposo lungo');
+  const title = kind === 'alba' ? t('Alba') : kind === 'breve' ? t('Riposo breve') : t('Riposo lungo');
   const rows = items.map((it, i) => h('li', { class: 'lvl-item', style: { '--i': String(i) } },
     h('span', { class: 'lvl-lbl' }, it.label),
     h('span', { class: 'lvl-val' }, h('s', {}, String(it.from)), h('span', { class: 'lvl-arrow', 'aria-hidden': 'true' }, '→'), h('b', {}, String(it.to)),
@@ -71,7 +76,7 @@ export function showRestRecap(system, values, changes, kind) {
   return modal({
     title: '',
     body: h('div', { class: `lvl rest rest-${kind}` },
-      h('div', { class: 'rest-ico' }, conditionIcon(kind === 'breve' ? 'alba' : 'luna')),
+      h('div', { class: 'rest-ico' }, kind === 'alba' ? icon('sun') : conditionIcon(kind === 'breve' ? 'alba' : 'luna')),
       h('h2', { class: 'lvl-title' }, title),
       items.length
         ? [h('p', { class: 'lvl-sub' }, t('Ecco cosa hai recuperato')), h('ul', { class: 'lvl-list' }, rows)]

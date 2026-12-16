@@ -1,6 +1,6 @@
 import { h, icon, toast, modal, confirmDialog, download, menuButton, slugify, setUiDoc, closeMenusOn } from '../ui.js';
 import { store } from '../store.js';
-import { allFields, applyRest, Engine } from '../engine.js';
+import { allFields, applyRest, hasDawn, Engine } from '../engine.js';
 import { interpolate } from '../formula.js';
 import { renderSheet, compactSystem } from '../sheet-render.js';
 import { applyAccent, pickAccent } from '../theme.js';
@@ -19,6 +19,7 @@ import { showRestRecap, askHitDice } from '../rest.js';
 import { effectList, afterRest } from '../effects.js';
 import { keepAwake, isPhone, shareJSON, pipSupported } from '../device.js';
 import { generalDraft, generalRows, saveGeneral, characterRows, toggleFieldsOf, actionButton, SETTINGS_ACTIONS } from '../settings.js';
+import { formulaHelpButton } from '../formula-help.js';
 
 // Tab aperta per ogni personaggio, per ritrovarla dopo un ridisegno.
 const lastTab = new Map();
@@ -393,7 +394,6 @@ export function renderCharacter(root, id) {
   const statusConfig = (getRoot = () => sheet.el) => ({
     values: () => store.character(c.id).values,
     spells: () => Object.entries(store.character(c.id).values).filter(([k, v]) => k.startsWith('incantesimi') && Array.isArray(v)).flatMap(([, v]) => v),
-    effects: () => !!store.character(c.id)?.options?.effects,
     exhaustionMode: sys.status.exhaustion, // regole 2024: indebolimento diverso
     useConc: !sys.status.noConcentration,
     useExh: !sys.status.noExhaustion,
@@ -547,7 +547,7 @@ export function renderCharacter(root, id) {
     const themeBefore = general.theme; // il tema si applica subito: serve per l'icona sole/luna in alto
     const draft = {
       options: { ...(cur()?.options || {}) },
-      values: { ...Object.fromEntries(toggles.map((f) => [f.key, cur()?.values[f.key]])), _effetti: cur()?.values._effetti }, // effetti: si tolgono se li spegni
+      values: { ...Object.fromEntries(toggles.map((f) => [f.key, cur()?.values[f.key]])) },
     };
     let after = null; // azione da fare dopo aver chiuso la finestra (esporta, stampa, duplica)
     const body = h('div', { class: 'set-list' });
@@ -566,6 +566,8 @@ export function renderCharacter(root, id) {
       ...generalRows(general),
       personal.length ? h('h3', { class: 'set-h' }, t('Questo personaggio')) : '',
       ...personal,
+      h('h3', { class: 'set-h' }, t('Aiuto')),
+      h('div', { class: 'set-acts' }, formulaHelpButton(() => ({ sys, values: cur()?.values }))),
       h('h3', { class: 'set-h' }, t('File e copie')),
       h('div', { class: 'set-acts' },
         action('download', t('Esporta (.json)'), async () => { download(`${slugify(c.name)}.json`, await withImages(store.exportCharacter(c.id))); toast(t('Scheda esportata')); }),
@@ -585,7 +587,7 @@ export function renderCharacter(root, id) {
         : (v) => (v === false && f.default ? false : v || undefined);
       if (norm(draft.values[f.key]) !== norm(cur()?.values[f.key])) { store.setValue(c.id, f.key, norm(draft.values[f.key])); changed = true; }
     }
-    if (draft.values._effetti === undefined && cur()?.values._effetti) { store.setValue(c.id, '_effetti', undefined); changed = true; }
+
     const themeChanged = general.theme !== themeBefore;
     if (saveGeneral(general)) return; // lingua cambiata: la pagina si ricarica
     if (changed || themeChanged) redraw(); // il tema: per l'icona sole/luna in alto
@@ -645,7 +647,7 @@ export function renderCharacter(root, id) {
     // riposo breve: prima si possono spendere dadi vita per recuperare PF
     const dice = kind === 'breve' ? await askHitDice(sys, before) : {};
     if (dice === null) return; // annullato
-    const changes = { ...applyRest(sys, before, kind).changes, ...dice };
+    const changes = { ...applyRest(sys, before, kind, store.character(c.id).options || {}).changes, ...dice };
     // riposo lungo: un livello di indebolimento in meno e fine della concentrazione
     if (sys.status && kind === 'lungo') {
       const exh = Math.floor(Number(before._indebolimento) || 0);
@@ -655,12 +657,12 @@ export function renderCharacter(root, id) {
     // effetti: il riposo breve fa passare un'ora (600 round) e termina quelli "fino al riposo breve";
     // il lungo lascia solo quelli "finché non lo tolgo"
     const effs = effectList(before);
-    if (effs.length) {
+    if (effs.length && kind !== 'alba') {
       const left = afterRest(effs, kind);
       if (left.length !== effs.length || left.some((e, i) => e !== effs[i])) changes._effetti = left.length ? left : undefined;
     }
     const keys = Object.keys(changes);
-    await batch(kind === 'breve' ? t('Riposo breve') : t('Riposo lungo'), () => keys.forEach((k) => apply(k, changes[k])));
+    await batch(kind === 'alba' ? t('Alba') : kind === 'breve' ? t('Riposo breve') : t('Riposo lungo'), () => keys.forEach((k) => apply(k, changes[k])));
     if (keys.length) redraw();
     showRestRecap(sys, before, changes, kind);
   };
@@ -673,7 +675,7 @@ export function renderCharacter(root, id) {
     h('a', { href: '#/', class: 'btn ghost sq', 'aria-label': t('Indietro'), title: t('Tutti i personaggi') }, icon('back')),
     h('div', { class: 'title-wrap' }, portrait, nameInput, h('span', { class: 'chip' }, t(sys.name))),
     h('div', { class: 'topbar-actions' },
-      locked ? h('button', { type: 'button', class: 'btn ghost sq lock-btn', title: t('Scheda bloccata: tocca per sbloccarla'), 'aria-label': t('Sblocca la scheda'), onclick: toggleLock }, icon('lock')) : null,
+      locked ? h('button', { type: 'button', class: 'btn ghost sq lock-btn', title: t('Scheda bloccata: tocca per sbloccarla'), 'aria-label': t('Sblocca la scheda'), onclick: toggleLock }, conditionIcon('lucchetto')) : null,
       h('button', { type: 'button', class: 'btn ghost sq undo-btn', title: t('Annulla l\'ultima modifica'), 'aria-label': t('Annulla l\'ultima modifica'), disabled: !us.stack.length, onclick: undo }, icon('undo')),
       h('button', { type: 'button', class: 'btn ghost sq search-btn', title: t('Cerca nella scheda'), 'aria-label': t('Cerca nella scheda'), onclick: () => openSheetSearch(sheet.el) }, conditionIcon('lente')),
       pipSupported() ? h('button', { type: 'button', class: 'btn ghost sq pip-btn', title: t('Finestra mobile: la scheda resta sopra le altre finestre'), 'aria-label': t('Finestra mobile'), onclick: openPip }, conditionIcon('finestra')) : null,
@@ -685,6 +687,8 @@ export function renderCharacter(root, id) {
         sys.levelUp ? { label: t('Scendi di livello'), icon: 'down', onClick: () => batch(t('Scendi di livello'), () => runLevelDown(sys, store.character(c.id).values, apply, redraw)) } : null,
         canRest ? { label: t('Riposo breve'), icon: () => conditionIcon('alba'), onClick: () => rest('breve') } : null,
         canRest ? { label: t('Riposo lungo'), icon: () => conditionIcon('luna'), onClick: () => rest('lungo') } : null,
+        // alba: solo se il personaggio ha qualcosa che si ricarica all'alba
+        canRest ? { label: t('Alba: recupera le cariche'), icon: 'sun', when: () => { const x = store.character(c.id); return hasDawn(sys, x.values, x.options || {}); }, onClick: () => rest('alba') } : null,
         usesSpellList ? { label: t('Elenco incantesimi'), icon: () => conditionIcon('libri'), onClick: () => openSpellList(sys.id) } : null,
         sys.status ? { label: t('Elenco condizioni'), icon: () => conditionIcon('elenco'), onClick: async () => { await openConditionList(sys.id); updateStatus(); } } : null,
         sys.converter ? { label: t('Strumenti'), icon: () => conditionIcon('calcolatrice'), onClick: () => openTools({
@@ -693,7 +697,7 @@ export function renderCharacter(root, id) {
           applyStats: async (vals) => { await batch(t('Point buy'), () => Object.entries(vals).forEach(([k, v]) => apply(k, v))); redraw(); },
         }) } : null,
         { label: t('Manuali e PDF'), icon: 'file', onClick: () => openPdfPicker(pdfBack) },
-        { label: locked ? t('Sblocca la scheda') : t('Blocca la scheda'), icon: locked ? 'unlock' : 'lock', onClick: toggleLock },
+        { label: locked ? t('Sblocca la scheda') : t('Blocca la scheda'), icon: () => conditionIcon(locked ? 'lucchetto_aperto' : 'lucchetto'), onClick: toggleLock },
         { label: t('Colore della scheda'), icon: () => conditionIcon('tavolozza'), onClick: chooseColor },
         { label: t('Impostazioni'), icon: 'gear', onClick: openSettings },
         { label: t('Invia personaggio'), icon: 'share', onClick: send },

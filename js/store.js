@@ -10,9 +10,11 @@ export const FORMAT_VERSION = 1;
 
 const empty = () => ({ version: 1, characters: [], settings: { theme: 'auto' } });
 
+let firstRun = false; // niente di salvato in questo browser: è il primo avvio
 function load() {
   try {
     const s = JSON.parse(localStorage.getItem(KEY));
+    firstRun = !s;
     if (s && s.version === 1) {
       const st = { ...empty(), ...s };
       st.characters.forEach((c) => upgradeSpells(c.values));
@@ -59,6 +61,12 @@ const clone = (o) => structuredClone(o);
 export const store = {
   onEvent(fn) { listeners.add(fn); return () => listeners.delete(fn); },
   flush,
+
+  // ---- introduzione del primo avvio (welcome.js): `intro` resta segnato finché non si chiude,
+  // così ricompare se la pagina si ricarica o si ridisegna cambiando lingua
+  needsIntro() { return !state.characters.length && (firstRun || !!state.settings?.intro); },
+  startIntro() { this.setSetting('intro', true); },
+  endIntro() { firstRun = false; this.setSetting('intro', undefined); },
 
   // ---- schede ---------------------------------------------------------
   // Si usano solo le schede incluse nell'app (D&D 5e e Generico): niente modelli personalizzati.

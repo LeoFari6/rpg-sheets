@@ -10,7 +10,7 @@ import { conditionIcon } from '../conditions.js';
 import { openConditionList, myConditions } from '../effects.js';
 import { openTools } from '../tools.js';
 import { loadSpells } from '../spells.js';
-import { openGeneralSettings, askCharacterOptions, nameTitle } from '../settings.js';
+import { openGeneralSettings, reopenSettings, askCharacterOptions, nameTitle } from '../settings.js';
 import { listPdfs, addPdf, updatePdf, deletePdf } from '../pdfs.js';
 import { pdfHref, pdfRowContent, floatPdfButton } from './pdf.js';
 
@@ -23,17 +23,18 @@ export function renderHome(root) {
   const builtins = store.systems();
   // l'ordine è quello delle schede incluse: D&D 5e, D&D 5.5, Cyberpunk RED
 
+  const openSettings = async () => {
+    const redrawn = await openGeneralSettings({ lists: builtins.map(listGroup).filter(Boolean), files: [
+      { ico: 'upload', label: t('Importa personaggio o backup (.json)'), fn: () => importFile(root), now: true },
+      { ico: 'download', label: t('Esporta backup completo'), fn: async () => { download(`rpg-sheets-backup-${new Date().toISOString().slice(0, 10)}.json`, await withImages(store.exportAll())); toast(t('Backup esportato')); } },
+    ] });
+    if (!redrawn) rerender(root);
+  };
   const header = h('header', { class: 'topbar' },
     h('div', { class: 'brand' }, h('img', { class: 'brand-logo', src: 'icons/logo.png', alt: '' }), h('h1', {}, t('RPG Sheets'))),
     h('div', { class: 'topbar-actions' },
       // impostazioni generali (lingua, tema…), elenchi di ogni scheda, importa ed esporta del backup
-      h('button', { type: 'button', class: 'btn ghost sq', title: t('Impostazioni'), 'aria-label': t('Impostazioni'), onclick: async () => {
-        await openGeneralSettings({ lists: builtins.map(listGroup).filter(Boolean), files: [
-          { ico: 'upload', label: t('Importa personaggio o backup (.json)'), fn: () => importFile(root), now: true },
-          { ico: 'download', label: t('Esporta backup completo'), fn: async () => { download(`rpg-sheets-backup-${new Date().toISOString().slice(0, 10)}.json`, await withImages(store.exportAll())); toast(t('Backup esportato')); } },
-        ] });
-        rerender(root);
-      } }, icon('gear'))));
+      h('button', { type: 'button', class: 'btn ghost sq', title: t('Impostazioni'), 'aria-label': t('Impostazioni'), onclick: openSettings }, icon('gear'))));
 
   // al massimo MAX_VISIBLE personaggi; gli altri compaiono con "Mostra tutti"
   const visible = showAll ? chars : chars.slice(0, MAX_VISIBLE);
@@ -56,6 +57,7 @@ export function renderHome(root) {
       h('div', { class: 'picks' }, builtins.map((s) => pickCard(s)))),
 
     pdfSection(root)));
+  reopenSettings(openSettings); // dopo un cambio di lingua
 }
 
 // ---- PDF: manuali, regole della casa, mappe… da sfogliare (lettore in views/pdf.js) ----
@@ -116,13 +118,14 @@ function sheetMenu(s) {
 
 // Blocco di una scheda nelle impostazioni: i suoi elenchi, con quanti elementi contengono.
 function listGroup(s) {
+  const hasSpells = allFields(s).some((f) => (f.columns || []).some((c) => c.lookup?.source === 'incantesimi')); // Cyberpunk RED non ne ha
   const items = sheetMenu(s).filter((it) => !it.tool); // solo gli elenchi, non gli strumenti
   if (!items.length) return null;
   const spells = loadSpells(s.id)?.length || 0;
   const conds = s.status ? myConditions(s).length : 0;
   return {
     name: t(s.name),
-    info: [spells === 1 ? t('1 incantesimo') : t('{n} incantesimi', { n: spells }), s.status ? (conds === 1 ? t('1 condizione personalizzata') : t('{n} condizioni personalizzate', { n: conds })) : null].filter(Boolean).join(' · '),
+    info: [!hasSpells ? null : spells === 1 ? t('1 incantesimo') : t('{n} incantesimi', { n: spells }), s.status ? (conds === 1 ? t('1 condizione personalizzata') : t('{n} condizioni personalizzate', { n: conds })) : null].filter(Boolean).join(' · '),
     items: items.map((it) => ({ ico: it.icon, label: it.short || it.label, fn: it.onClick })),
   };
 }

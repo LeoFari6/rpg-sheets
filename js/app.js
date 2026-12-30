@@ -3,6 +3,7 @@ import { toast } from './ui.js';
 import { applyTheme, applyAccent } from './theme.js';
 import { applyBackground } from './backgrounds.js';
 import { renderHome } from './views/home.js';
+import { openWelcome } from './welcome.js';
 import { renderCharacter, closePip } from './views/sheet.js';
 import { renderPdf } from './views/pdf.js';
 import { t, lang } from './i18n.js';
@@ -44,7 +45,7 @@ function route() {
   if (store.cleanupFresh(opening)) toast(t('Personaggio vuoto non salvato'));
   if (parts[0] === 'c' && parts[1]) renderCharacter(root, decodeURIComponent(parts[1]));
   else if (parts[0] === 'pdf' && parts[1]) renderPdf(root, decodeURIComponent(parts[1]), parts.slice(2).join('/')); // lettore dei PDF (dopo l'id: dove torna "indietro")
-  else renderHome(root);
+  else { renderHome(root); if (store.needsIntro()) openWelcome(); }
 }
 
 // Niente zoom con due dita su telefono: Safari su iPhone ignora user-scalable=no,
@@ -56,6 +57,13 @@ document.addEventListener('touchmove', (e) => { if (e.touches.length > 1) e.prev
 
 if (store.characters().length) gatherActive(store.characters());
 addEventListener('hashchange', route);
+// lingua cambiata: si ridisegna tutto sul posto, tenendo lo scorrimento
+document.addEventListener('gdr-lang', () => {
+  const y = window.scrollY;
+  document.documentElement.lang = lang;
+  route();
+  window.scrollTo(0, y);
+});
 route();
 
 // pulizia dei file non più usati, a pagina già pronta. Solo se ci sono personaggi:

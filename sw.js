@@ -1,11 +1,11 @@
 // Service worker: rende l'app utilizzabile offline.
 // Strategia "network first" per avere sempre l'ultima versione quando c'è
 // connessione, con ripiego sulla cache quando si è offline.
-const CACHE = 'gdr-schede-v466';
+const CACHE = 'gdr-schede-v474';
 const ASSETS = [
   './', './manifest.webmanifest', './css/style.css',
   './js/app.js', './js/ui.js', './js/store.js', './js/theme.js', './js/formula.js', './js/converter.js', './js/units.js', './js/tools.js', './js/pointbuy.js', './js/actions-ref.js',
-  './js/engine.js', './js/systems.js', './js/sheet-render.js', './js/richtext.js', './js/spells.js', './js/images.js', './js/tables.js', './js/i18n.js', './js/i18n-en.js', './js/cropper.js', './js/audio-trim.js', './js/status.js', './js/conditions.js', './js/levelup.js', './js/rest.js', './js/device.js', './js/effects.js', './js/settings.js', './js/backgrounds.js', './js/search.js', './js/library.js', './js/extras.js', './js/links.js', './js/rich-editor.js', './js/credits.js', './js/formula-help.js',
+  './js/engine.js', './js/systems.js', './js/sheet-render.js', './js/richtext.js', './js/spells.js', './js/images.js', './js/tables.js', './js/i18n.js', './js/i18n-en.js', './js/cropper.js', './js/audio-trim.js', './js/status.js', './js/conditions.js', './js/levelup.js', './js/rest.js', './js/device.js', './js/effects.js', './js/settings.js', './js/backgrounds.js', './js/search.js', './js/library.js', './js/extras.js', './js/links.js', './js/rich-editor.js', './js/credits.js', './js/formula-help.js', './js/welcome.js',
   './js/views/home.js', './js/views/sheet.js', './js/views/spell-list.js', './js/views/pdf.js', './js/pdfs.js', './js/storage.js',
   // PDF.js: lettore dei PDF caricati nella home
   './vendor/pdfjs/pdf.min.mjs', './vendor/pdfjs/pdf.worker.min.mjs', './vendor/pdfjs/wasm/jbig2.wasm', './vendor/pdfjs/wasm/openjpeg.wasm', './vendor/pdfjs/wasm/qcms_bg.wasm',

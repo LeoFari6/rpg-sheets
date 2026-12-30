@@ -24,14 +24,23 @@ function inItaly() {
   try { return IT_ZONES.includes(Intl.DateTimeFormat().resolvedOptions().timeZone); } catch { return false; }
 }
 
-export const lang = initialLang();
-export const locale = lang === 'en' ? 'en-GB' : 'it-IT';
+const localeOf = (l) => (l === 'en' ? 'en-GB' : 'it-IT');
+// chi li importa vede sempre il valore attuale: non vanno copiati in costanti all'avvio di un modulo
+export let lang = initialLang();
+export let locale = localeOf(lang);
 
-/** Cambia lingua e ricarica la pagina (tutti i testi si ridisegnano). */
+/** Cambia lingua e avvisa l'app, che ridisegna la pagina senza ricaricarla (vedi app.js). */
 export function setLang(next) {
   if (!(next in LANGS) || next === lang) return;
   try { localStorage.setItem(KEY, next); } catch { /* resta per questa sessione */ }
-  location.reload();
+  lang = next;
+  locale = localeOf(next);
+  document.dispatchEvent(new CustomEvent('gdr-lang'));
+}
+
+/** Salva la lingua attuale, anche se era stata solo indovinata al primo avvio. */
+export function keepLang() {
+  try { localStorage.setItem(KEY, lang); } catch { /* si indovina di nuovo la prossima volta */ }
 }
 
 const fill = (s, vars) => (vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m)) : s);

@@ -38,6 +38,17 @@ export function keepAwake(on) {
 }
 if (typeof document !== 'undefined') document.addEventListener('visibilitychange', acquire);
 
+// ---- installazione come app -------------------------------------------------------
+/** Aperta come app installata, non in una scheda del browser. */
+export const isInstalled = () => navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+/** Come si installa su questo dispositivo: 'ios', 'android', 'mac' (Safari), 'desktop' (Chrome, Edge) o 'none'. */
+export function installWay(ua = navigator.userAgent, touch = navigator.maxTouchPoints) {
+  if (/iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && touch > 1)) return 'ios'; // l'iPad si presenta come un Mac
+  if (/Android/.test(ua)) return 'android';
+  if (/Chrome\//.test(ua)) return 'desktop';
+  return /Macintosh/.test(ua) && /Safari\//.test(ua) ? 'mac' : 'none'; // Firefox da computer
+}
+
 // ---- condivisione --------------------------------------------------------------
 // Apre il pannello di condivisione del dispositivo (WhatsApp, AirDrop, mail…) con un file JSON.
 // Alcuni browser (Chrome su Android) non condividono i .json: si prova allora come .txt,

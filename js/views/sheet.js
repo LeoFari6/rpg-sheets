@@ -18,7 +18,7 @@ import { runLevelUp, runLevelDown } from '../levelup.js';
 import { showRestRecap, askHitDice } from '../rest.js';
 import { effectList, afterRest, openConditionList } from '../effects.js';
 import { keepAwake, isPhone, shareJSON, pipSupported } from '../device.js';
-import { generalDraft, generalRows, saveGeneral, characterRows, toggleFieldsOf, actionButton, SETTINGS_ACTIONS } from '../settings.js';
+import { generalDraft, generalRows, saveGeneral, characterRows, toggleFieldsOf, actionButton, reopenSettings, SETTINGS_ACTIONS } from '../settings.js';
 import { formulaHelpButton } from '../formula-help.js';
 
 // Tab aperta per ogni personaggio, per ritrovarla dopo un ridisegno.
@@ -567,7 +567,7 @@ export function renderCharacter(root, id) {
     }
 
     const themeChanged = general.theme !== themeBefore;
-    if (saveGeneral(general)) return; // lingua cambiata: la pagina si ricarica
+    if (saveGeneral(general)) return; // lingua cambiata: pagina già ridisegnata
     if (changed || themeChanged) redraw(); // il tema: per l'icona sole/luna in alto
     after?.(); // esporta, stampa, duplica
   };
@@ -697,4 +697,5 @@ export function renderCharacter(root, id) {
   try { fresh = sessionStorage.getItem('gdr-schede/nuovo') === c.id; if (fresh) sessionStorage.removeItem('gdr-schede/nuovo'); } catch { /* niente */ }
   if (fresh) requestAnimationFrame(() => { nameInput.focus(); nameInput.select(); });
   document.fonts?.ready.then(fitName); // il carattere della scheda può arrivare dopo
+  reopenSettings(openSettings); // dopo un cambio di lingua
 }

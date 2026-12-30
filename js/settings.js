@@ -24,9 +24,9 @@ const fieldIcon = (name) => (hasConditionIcon(name) ? conditionIcon(name) : name
 
 // riga con una scelta tra pochi valori (pulsanti affiancati)
 const segRow = ({ ico, title, text, choices, current, onPick, app = false }) => {
-  const btns = choices.map(([k, label]) => h('button', { type: 'button', 'aria-pressed': String(k === current), onclick: () => {
+  const btns = choices.map(([k, label]) => h('button', { type: 'button', 'aria-pressed': String(k === current), onclick: (e) => {
     btns.forEach((b) => b.setAttribute('aria-pressed', String(b === btn(k))));
-    onPick(k);
+    onPick(k, e.currentTarget);
   } }, label));
   const btn = (k) => btns[choices.findIndex(([x]) => x === k)];
   return h('div', { class: 'set-row' },
@@ -48,7 +48,9 @@ export function generalRows(draft) {
   return [
     segRow({
       ico: 'globe', title: t('Lingua'), text: t('Per tutta l\'app, su questo dispositivo.'),
-      choices: Object.entries(LANGS), current: draft.lang, onPick: (k) => { draft.lang = k; }, app: true,
+      choices: Object.entries(LANGS), current: draft.lang, app: true,
+      // subito: si chiude la finestra (che salva tutto il resto), la pagina si ridisegna tradotta e le impostazioni si riaprono, tutto in un colpo
+      onPick: (k, el) => { if (k === lang) return; draft.lang = k; el.closest('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true })); },
     }),
     segRow({
       ico: 'moon', title: t('Tema'),
@@ -71,14 +73,29 @@ export function generalRows(draft) {
   ].filter(Boolean);
 }
 
-/** Salva la bozza. Se cambia la lingua la pagina si ricarica (restituisce true). */
+// lingua cambiata: ridisegnandosi, la home o la scheda riaprono le impostazioni
+let reopen = false;
+/** Riapre le impostazioni con `open` se erano aperte prima di cambiare lingua. */
+export function reopenSettings(open) {
+  if (!reopen) return;
+  reopen = false;
+  open();
+  document.activeElement?.blur(); // niente contorno sul primo pulsante
+}
+
+/** Salva la bozza. Se cambia la lingua la pagina si ridisegna con le impostazioni aperte (restituisce true). */
 export function saveGeneral(draft) {
   if (draft.theme !== (store.setting('theme') || 'auto')) { store.setSetting('theme', draft.theme); applyTheme(); }
   if (draft.awake !== !!store.setting('awake')) {
     store.setSetting('awake', draft.awake || undefined);
     if (location.hash.startsWith('#/c/')) keepAwake(isPhone() && draft.awake);
   }
-  if (draft.lang !== lang) { store.flush(); setLang(draft.lang); return true; }
+  if (draft.lang !== lang) {
+    store.flush();
+    reopen = true;
+    setLang(draft.lang);
+    return true;
+  }
   return false;
 }
 
@@ -336,6 +353,7 @@ export const SETTINGS_ACTIONS = () => [{ label: t('Fatto'), value: true, cls: 'p
  * `files` = azioni sui file [{ ico, label, fn, now? }] (es. importa ed esporta il backup).
  * `lists` = elenchi da modificare, uno blocco per scheda: [{ name, info, items: [{ ico, label, fn }] }].
  * Le modifiche si salvano alla chiusura (Fatto o un tocco fuori).
+ * Restituisce true se la pagina è già stata ridisegnata (lingua cambiata).
  */
 export async function openGeneralSettings({ files = [], lists = [] } = {}) {
   let after = null;
@@ -364,7 +382,7 @@ export async function openGeneralSettings({ files = [], lists = [] } = {}) {
         h('span', {}, t('Note legali e privacy')), h('small', {}, t('Dove stanno i tuoi dati, marchi e licenze')))),
     h('p', { class: 'muted small set-note' }, t('Le opzioni di ogni personaggio (seconda classe, compagni…) sono nelle impostazioni della sua scheda.')));
   await modal({ title: t('Impostazioni'), body, outside: true, cls: 'settings', actions: SETTINGS_ACTIONS() });
-  if (saveGeneral(draft)) return; // lingua cambiata: la pagina si ricarica
+  if (saveGeneral(draft)) return true; // lingua cambiata: pagina già ridisegnata
   after?.();
 }
 

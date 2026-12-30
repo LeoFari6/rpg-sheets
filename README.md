@@ -1,0 +1,143 @@
+<p align="center">
+  <img src="icons/logo.png" width="96" alt="">
+</p>
+
+<h1 align="center">RPG Sheets</h1>
+
+<p align="center">
+  <b>English</b> · <a href="README.it.md">Italiano</a>
+</p>
+
+<p align="center">
+  Character sheets for <b>D&D 5th edition</b>, <b>D&D 5.5 (2024)</b> and <b>Cyberpunk RED</b>, made for the gaming table.<br>
+  Free, open source, no account, works offline. Your data never leaves your device.
+</p>
+
+<p align="center">
+  <a href="https://leofari6.github.io/rpg-sheets/"><b>▶ Try it now</b></a>
+  &nbsp;·&nbsp;
+  <a href="https://github.com/LeoFari6/rpg-sheets/issues">Report a problem or suggest an idea</a>
+</p>
+
+<p align="center">
+  <img src="docs/images/en/dnd-play.png" width="820" alt="A D&D 5e sheet: class, ability scores and the values you use in play">
+</p>
+
+---
+
+## What it is
+
+An app to keep your character sheets on your phone, tablet or computer.
+You roll real dice: the app keeps your sheet tidy and always at hand. It's free and
+doesn't ask you to create an account. It works offline too.
+
+- **No sign-up, no server**: it runs entirely in your browser.
+- **Works offline** after the first visit, and can be installed like an app.
+- **Private**: characters, images and audio stay on your device.
+- **You stay in control**: values are filled in for you, but you can always type your own.
+
+## Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/images/en/home.png" alt="Home with the character list and the available sheets"></td>
+    <td width="50%"><img src="docs/images/en/dnd-spells.png" alt="Spells tab with spell slots and the spell list by level"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Home: your characters, sheets and PDF manuals</sub></td>
+    <td align="center"><sub>Spells: slots, spellcasting stats and spells by level</sub></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/en/cyberpunk-sheet.png" alt="A Cyberpunk RED sheet in the dark theme: role and stats"></td>
+    <td align="center"><img src="docs/images/en/mobile.png" width="240" alt="The D&D sheet on a phone, in the dark theme"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Cyberpunk RED, in the dark theme: role, stats and wound state</sub></td>
+    <td align="center"><sub>On a phone</sub></td>
+  </tr>
+</table>
+
+## What you can do
+
+- **Full sheets**: abilities, skills, combat, inventory, spells, features, backstory
+  and notes. Values are calculated automatically, but you can always type them in yourself.
+- **At the table**: HP with temporary hit points (drag the bar or use + and −), conditions
+  from a menu (rulebook, ready-made, favorites or your own, with duration and stat changes)
+  that can turn on by themselves when you use a feature, concentration with a saving throw reminder, spell slots used up when you cast a spell,
+  short and long rests and an Undo button.
+- **Resources and actions**: spell slots, feature uses, spells and attacks you can use
+  this turn, all in one place. Tap one to jump to it in the sheet.
+- **Linked attacks and spells**: if a spell is also an attack, casting it takes you
+  straight to the dice to roll.
+- **Formulas**: write `1d8 + @for_mod` in the damage field and the value stays up to date.
+  There's a guide in the settings.
+- **Quick to use**: search the sheet by name and lock it to avoid accidental edits.
+- **Levels**: level up or down with a summary of what changes. Multiclassing is supported too.
+- **Game notes**: notes, session journal, images, tables and audio files.
+- **Manuals and PDFs**: upload rulebooks, house rules or maps and read them at the table.
+- **Personal lists**: your own spells and conditions, available to every character.
+- **Floating window** (computer, Chrome or Edge): a compact sheet that stays on top of
+  other windows, handy next to an online map. PDFs can be opened this way too.
+- **Make it yours**: a portrait, a color and a background (even your own image) for each
+  character.
+- **The way you like it**: light or dark theme, English or Italian, and two looks:
+  *Printed*, like a paper sheet, and *Modern*, with rounded corners and neutral grays.
+- **Backup**: export and import characters as a file (one at a time or all together),
+  send them to another device, or print them to PDF.
+
+After the first visit it works offline. Updates arrive automatically the next time
+you open it with an internet connection.
+
+## Install it as an app
+
+Open the [link](https://leofari6.github.io/rpg-sheets/), then:
+
+- **iPhone / iPad (Safari)**: Share → *Add to Home Screen*.
+- **Android (Chrome)**: menu ⋮ → *Install app* (or *Add to Home screen*).
+- **Computer (Chrome or Edge)**: the install icon at the right of the address bar.
+
+## Your data
+
+Characters, images and audio stay **only on your device**, saved in the browser:
+they are never sent anywhere. To move them to another device or keep a copy,
+use **Export** (or the full backup in the home settings), then **Import** on the
+other device.
+
+## Run it locally
+
+It's a static site in plain JavaScript: no build step, no dependencies.
+
+```bash
+npm start   # serves the folder on http://localhost:8080
+npm test    # runs the tests (Node 20 or later)
+```
+
+## Contributing
+
+Ideas, bug reports and pull requests are welcome: open an
+[issue](https://github.com/LeoFari6/rpg-sheets/issues) describing what happened or
+what you would like. When reporting a bug, say which sheet, device and browser you
+were using.
+
+## Credits
+
+The condition and tab icons come from [game-icons.net](https://game-icons.net)
+(by Lorc, Delapouite, Skoll, Willdabeast and others), under the
+[CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) license. They were turned
+into transparent silhouettes and recolored. The full list is in
+[icons/condizioni/CREDITI](icons/condizioni/CREDITI) and in the app (home settings → Credits).
+
+PDFs are displayed with [PDF.js](https://mozilla.github.io/pdf.js/) by Mozilla
+(Apache 2.0 license, see [vendor/pdfjs](vendor/pdfjs)).
+
+## Legal
+
+Privacy: no accounts, cookies, analytics or tracking; data stays in the browser of whoever
+uses the app. The site is hosted on GitHub Pages, which logs visitors' IP addresses under its
+own privacy statement. The same notes are in the app: home settings → Legal notes and privacy.
+
+The app contains no text from the rulebooks: spells are added by hand or from your own
+file. Dungeons & Dragons is a trademark of Wizards of the Coast; Cyberpunk RED is a
+trademark of R. Talsorian Games. This project is not affiliated with or endorsed by them.
+
+License: [MIT](LICENSE).

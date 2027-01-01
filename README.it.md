@@ -71,21 +71,25 @@ I dadi si tirano veri: l'app tiene la scheda in ordine e sempre a portata di man
   lanci arrivi subito ai dadi da tirare.
 - **Formule**: scrivi `1d8 + @for_mod` nei danni e il valore resta aggiornato da solo.
   La guida è nelle impostazioni.
-- **Comoda da usare**: cerca nella scheda per nome e bloccala per non modificarla per
-  sbaglio.
+- **Comoda da usare**: cerca nella scheda per nome.
 - **Livelli**: sali o scendi di livello con un riepilogo di cosa cambia. Supporta anche
   il multiclasse.
 - **Note di gioco**: appunti, diario delle sessioni, immagini, tabelle e file audio.
 - **Manuali e PDF**: carica manuali, regole della casa o mappe e sfogliali al tavolo.
+- **Gruppi, per chi conduce**: crea un gruppo per ogni campagna, carica insieme i file dei
+  personaggi dei giocatori e confronta difese, percezioni, tiri salvezza e lingue in una
+  pagina. Le schede si aprono in sola lettura. Puoi tenere note private su ogni personaggio
+  e gestire gli scontri con ordine di iniziativa, turni e punti ferita.
 - **Elenchi personali**: incantesimi e condizioni che aggiungi tu, da usare in tutti i
   personaggi.
 - **Finestra mobile** (computer, Chrome o Edge): una scheda compatta che resta sopra le
   altre finestre, comoda accanto a una mappa online. Anche un PDF si può aprire così.
 - **Tua**: ritratto, colore e sfondo (anche una tua immagine) per ogni personaggio.
-- **Come la preferisci**: tema chiaro o scuro, in italiano o in inglese, con due grafiche:
-  *Stampata*, che ricorda una scheda di carta, e *Moderna*, con angoli tondi e grigi neutri.
+- **Come la preferisci**: tema chiaro o scuro, in italiano o in inglese, con tre grafiche:
+  *Stampata*, che ricorda una scheda di carta, *Moderna*, con angoli tondi e grigi neutri,
+  ed *Essenziale*, leggera e pulita per telefoni e dispositivi datati.
 - **Backup**: esporta e importa i personaggi in un file (uno alla volta o tutti
-  insieme), inviali a un altro dispositivo, oppure stampali in PDF.
+  insieme), spostali su un altro dispositivo, oppure stampali in PDF.
 
 Dopo la prima apertura funziona anche offline. Gli aggiornamenti arrivano da soli
 la volta successiva che la apri con internet.
@@ -138,8 +142,16 @@ chi usa l'app. Il sito è ospitato su GitHub Pages, che registra gli indirizzi I
 secondo la propria informativa. Le stesse note sono nell'app: impostazioni della home → Note
 legali e privacy.
 
-L'app non contiene testi dei manuali: gli incantesimi si aggiungono a mano o da un file
+L'app non copia i testi dei manuali: le condizioni sono riassunti riscritti e gli incantesimi si aggiungono a mano o da un file
 proprio. Dungeons & Dragons è un marchio di Wizards of the Coast; Cyberpunk RED è un
 marchio di R. Talsorian Games. Questo progetto non è affiliato né approvato da loro.
+
+Avvisi richiesti dagli editori:
+
+> RPG Sheets is unofficial content provided under the Homebrew Content Policy of R. Talsorian Games and is not approved or endorsed by RTG. This content references materials that are the property of R. Talsorian Games and its licensees.
+>
+> This work includes material taken from the System Reference Document 5.1 (“SRD 5.1”) by Wizards of the Coast LLC and available at <https://dnd.wizards.com/resources/systems-reference-document>. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at <https://creativecommons.org/licenses/by/4.0/legalcode>.
+>
+> This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by Wizards of the Coast LLC, available at <https://www.dndbeyond.com/srd>. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at <https://creativecommons.org/licenses/by/4.0/legalcode>.
 
 Licenza: [MIT](LICENSE).

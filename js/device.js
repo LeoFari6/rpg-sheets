@@ -48,24 +48,3 @@ export function installWay(ua = navigator.userAgent, touch = navigator.maxTouchP
   if (/Chrome\//.test(ua)) return 'desktop';
   return /Macintosh/.test(ua) && /Safari\//.test(ua) ? 'mac' : 'none'; // Firefox da computer
 }
-
-// ---- condivisione --------------------------------------------------------------
-// Apre il pannello di condivisione del dispositivo (WhatsApp, AirDrop, mail…) con un file JSON.
-// Alcuni browser (Chrome su Android) non condividono i .json: si prova allora come .txt,
-// che l'app sa importare lo stesso.
-// Restituisce 'shared', 'cancel', 'gesture' (serve un nuovo tocco) o 'unsupported'.
-export async function shareJSON(base, data, title) {
-  if (typeof navigator === 'undefined' || !navigator.share || !navigator.canShare) return 'unsupported';
-  const text = JSON.stringify(data, null, 2);
-  const file = [new File([text], `${base}.json`, { type: 'application/json' }), new File([text], `${base}.txt`, { type: 'text/plain' })]
-    .find((f) => { try { return navigator.canShare({ files: [f] }); } catch { return false; } });
-  if (!file) return 'unsupported';
-  try {
-    await navigator.share({ files: [file], title });
-    return 'shared';
-  } catch (e) {
-    if (e?.name === 'AbortError') return 'cancel';
-    if (e?.name === 'NotAllowedError') return 'gesture';
-    return 'unsupported';
-  }
-}

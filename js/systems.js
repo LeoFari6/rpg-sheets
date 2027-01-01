@@ -30,7 +30,7 @@ const inventoryColumns = (weightLabel) => [
   { key: 'oggetto', label: 'Oggetto', type: 'text', width: 3, emoji: 'icona' }, // emoji facoltativa a sinistra
   { key: 'note', label: 'Note', type: 'notes' },
   // oggetto magico con cui si è in sintonia: si contano sotto l'inventario (nessun limite imposto)
-  { key: 'sint', label: 'Sint.', type: 'checkbox', mark: 'legame', title: 'Sintonizzato (oggetto magico)', needs: 'attunement' },
+  { key: 'sint', label: 'Sint.', type: 'checkbox', mark: 'legame', title: 'Sintonizzato (oggetto magico)' },
   { key: 'qta', label: 'Qtà', type: 'number', size: 4.2 },
   { key: 'peso', label: weightLabel, type: 'number', weight: true, size: 6 },
   { key: 'tot', label: 'Totale', type: 'computed', formula: '@row.qta * @row.peso', weight: true, size: 5.5 },
@@ -406,11 +406,11 @@ export const DND5E = {
         ...classFields(4), // dopo le due classi: ognuna ha la sua riga
         // Si attiva dal menu ⋯ della scheda, non è mostrata nella griglia.
         { key: 'multiclasse', label: 'Multiclasse', type: 'checkbox', menu: true, settingLabel: 'Multiclasse', settingText: 'Fino a 4 classi, ognuna con dadi vita, incantesimi e privilegi.' },
-        // quante classi (con il multiclasse): 2, 3 o 4; si sceglie dalle impostazioni, solo col multiclasse acceso
-        { key: 'n_classi', label: 'Numero di classi', type: 'select', options: ['2', '3', '4'], default: '2', menu: true, menuNeeds: 'multiclasse', settingIcon: 'list', settingText: 'Quante classi ha il personaggio.' },
         // con il multiclasse gli slot delle due classi si uniscono (tabella dell'incantatore multiclasse; la Magia
         // del patto del Warlock resta sempre a parte). Quest'opzione li separa: si attiva solo col multiclasse
         { key: 'slot_separati', label: 'Slot multiclasse separati', type: 'checkbox', menu: true, menuNeeds: 'multiclasse', settingIcon: 'pergamena', settingLabel: 'Slot incantesimo separati nel multiclasse', settingText: 'Ogni classe ha i suoi slot. Spenta: gli slot si uniscono, tranne quelli del Warlock.' },
+        // quante classi (con il multiclasse): 2, 3 o 4; si sceglie dalle impostazioni, solo col multiclasse acceso
+        { key: 'n_classi', label: 'Numero di classi', type: 'select', options: ['2', '3', '4'], default: '2', menu: true, menuNeeds: 'multiclasse', settingIcon: 'list', settingText: 'Quante classi ha il personaggio.' },
         { key: 'specie', label: 'Razza', type: 'text' },
         { key: 'background', label: 'Background', type: 'text' },
         { key: 'allineamento', label: 'Allineamento', type: 'select', options: ['', 'Legale buono', 'Neutrale buono', 'Caotico buono', 'Legale neutrale', 'Neutrale', 'Caotico neutrale', 'Legale malvagio', 'Neutrale malvagio', 'Caotico malvagio'] },
@@ -506,9 +506,8 @@ export const DND5E = {
         { key: 'inventario', label: 'Inventario', type: 'list', span: 4, scroll: true, columns: inventoryColumns('Peso (kg)') },
         { key: 'carico', label: 'Peso trasportato', type: 'computed', formula: 'sum(@inventario.tot)', sub: 'capacità {@for * 7.5} kg', weight: true },
         // quanti oggetti sono spuntati come "Sint." e quanti se ne possono avere (di solito 3, si cambia)
-        // (opzione "Sintonia" del personaggio: spenta, colonna e conteggio non compaiono)
-        { key: 'sintonia', label: 'Oggetti in sintonia', type: 'computed', formula: 'sum(@inventario.sint)', sub: 'su {@sintonia_max} possibili', needs: 'attunement' },
-        { key: 'sintonia_max', label: 'Sintonia massima', type: 'number', default: 3, needs: 'attunement' },
+        { key: 'sintonia', label: 'Oggetti in sintonia', type: 'computed', formula: 'sum(@inventario.sint)', sub: 'su {@sintonia_max} possibili' },
+        { key: 'sintonia_max', label: 'Sintonia massima', type: 'number', default: 3 },
       ],
     },
     {

@@ -48,8 +48,6 @@ export const ICON_CREDITS = [
   { id: 'libro', author: 'Willdabeast', source: 'https://game-icons.net/1x1/willdabeast/white-book.html', license: 'CC BY 3.0' },
   { id: 'note', author: 'Delapouite', source: 'https://game-icons.net/1x1/delapouite/notebook.html', license: 'CC BY 3.0' },
   { id: 'elenco', author: 'Delapouite', source: 'https://game-icons.net/1x1/delapouite/hamburger-menu.html', license: 'CC BY 3.0' },
-  { id: 'lente', author: 'Google (Material Symbols)', source: 'https://github.com/google/material-design-icons', license: 'Apache 2.0' },
-  { id: 'finestra', author: 'Tabler Icons', source: 'https://github.com/tabler/tabler-icons', license: 'MIT' },
   { id: 'tavolozza', author: 'Delapouite', source: 'https://game-icons.net/1x1/delapouite/palette.html', license: 'CC BY 3.0' },
   { id: 'alba', author: 'Lorc', source: 'https://game-icons.net/1x1/lorc/sunrise.html', license: 'CC BY 3.0' },
   { id: 'luna', author: 'Lorc', source: 'https://game-icons.net/1x1/lorc/moon.html', license: 'CC BY 3.0' },
@@ -73,8 +71,6 @@ export const ICON_CREDITS = [
   { id: 'senza_tracce', author: 'Delapouite', source: 'https://game-icons.net/1x1/delapouite/robber.html', license: 'CC BY 3.0' },
   { id: 'eroismo', author: 'Delapouite', source: 'https://game-icons.net/1x1/delapouite/weight-lifting-up.html', license: 'CC BY 3.0' },
   { id: 'sfocatura', author: 'Lorc', source: 'https://game-icons.net/1x1/lorc/spectacle-lenses.html', license: 'CC BY 3.0' },
-  { id: 'lucchetto', author: 'Delapouite', source: 'https://game-icons.net/1x1/delapouite/plain-padlock.html', license: 'CC BY 3.0' },
-  { id: 'lucchetto_aperto', author: 'Delapouite', source: 'https://game-icons.net/1x1/delapouite/plain-padlock.html', license: 'CC BY 3.0' },
   { id: 'calcolatrice', author: 'Delapouite', source: 'https://game-icons.net/1x1/delapouite/calculator.html', license: 'CC BY 3.0' },
   { id: 'cyberocchio', author: 'Delapouite', source: 'https://game-icons.net/1x1/delapouite/cyber-eye.html', license: 'CC BY 3.0' },
   { id: 'processore', author: 'Lorc', source: 'https://game-icons.net/1x1/lorc/processor.html', license: 'CC BY 3.0' },
@@ -91,7 +87,7 @@ export const ICON_CREDITS = [
 ];
 
 // nome della condizione per l'elenco (le icone che non sono di una condizione: effetti e impostazioni)
-const EXTRA = { concentrazione: 'Concentrazione', indebolimento: 'Indebolimento', effetto: 'Condizione', clessidra: 'Condizione a tempo', infinito: 'Condizione senza limite', pergamena: 'Incantesimi e slot separati nel multiclasse', ispirazione: 'Ispirazione', azione: 'Azioni disponibili', privilegio: 'Privilegi', forma: 'Forme selvatiche', compagno: 'Compagni ed evocazioni', drago: 'Schede di D&D', teschio: 'Cyberpunk RED', drone: 'Compagni e droni', zaino: 'Equipaggiamento', libro: 'Storia (D&D)', note: 'Note', cyberocchio: 'Equipaggiamento e cyberware', processore: 'Abilità', cybercuore: 'Storia (Cyberpunk RED)', d4: 'Icona delle condizioni: d4', d6: 'Icona delle condizioni: d6', d8: 'Icona delle condizioni: d8', d10: 'Icona delle condizioni: d10', d12: 'Icona delle condizioni: d12', d20: 'Icona delle condizioni: d20; Abilità (D&D, vista compatta); Point buy', medicine: 'Condizioni (Cyberpunk RED)', libri: 'Elenco incantesimi', elenco: 'Elenco condizioni', luna: 'Riposo lungo', alba: 'Riposo breve', tavolozza: 'Colore della scheda', finestra: 'Finestra mobile', lente: 'Cerca nella scheda', calcolatrice: 'Strumenti', righello: 'Convertitore di misure', palmo: 'Incantesimi a cariche', palizzata: 'Mezza copertura', muro: 'Copertura tre quarti', schivata: 'Schivata', scudo_fede: 'Scudo della fede', scudo: 'Scudo (incantesimo)', velocita: 'Velocità (incantesimo)', benedizione: 'Benedizione', anatema: 'Anatema', guida: 'Guida', ira: 'Ira', attacco: 'Attacco sconsiderato (con un elmo aggiunto)', lentezza: 'Lentezza', luminescenza: 'Luminescenza', aiuto: 'Aiuto (incantesimo)', senza_tracce: 'Passare senza tracce', eroismo: 'Eroismo', sfocatura: 'Sfocatura', lucchetto: 'Blocca la scheda', lucchetto_aperto: 'Sblocca la scheda (arco spostato)', vantaggio: 'Vantaggio (d20 con una freccia aggiunta)', svantaggio: 'Svantaggio (d20 con una freccia aggiunta)' };
+const EXTRA = { concentrazione: 'Concentrazione', indebolimento: 'Indebolimento', effetto: 'Condizione', clessidra: 'Condizione a tempo', infinito: 'Condizione senza limite', pergamena: 'Incantesimi e slot separati nel multiclasse', ispirazione: 'Ispirazione', azione: 'Azioni disponibili', privilegio: 'Privilegi', forma: 'Forme selvatiche', compagno: 'Compagni ed evocazioni', drago: 'Schede di D&D', teschio: 'Cyberpunk RED', drone: 'Compagni e droni', zaino: 'Equipaggiamento', libro: 'Storia (D&D)', note: 'Note', cyberocchio: 'Equipaggiamento e cyberware', processore: 'Abilità', cybercuore: 'Storia (Cyberpunk RED)', d4: 'Icona delle condizioni: d4', d6: 'Icona delle condizioni: d6', d8: 'Icona delle condizioni: d8', d10: 'Icona delle condizioni: d10', d12: 'Icona delle condizioni: d12', d20: 'Icona delle condizioni: d20; Abilità (D&D, vista compatta); Point buy', medicine: 'Condizioni (Cyberpunk RED)', libri: 'Elenco incantesimi', elenco: 'Elenco condizioni', luna: 'Riposo lungo', alba: 'Riposo breve', tavolozza: 'Colore della scheda', calcolatrice: 'Strumenti', righello: 'Convertitore di misure', palmo: 'Incantesimi a cariche', palizzata: 'Mezza copertura', muro: 'Copertura tre quarti', schivata: 'Schivata', scudo_fede: 'Scudo della fede', scudo: 'Scudo (incantesimo)', velocita: 'Velocità (incantesimo)', benedizione: 'Benedizione', anatema: 'Anatema', guida: 'Guida', ira: 'Ira', attacco: 'Attacco sconsiderato (con un elmo aggiunto)', lentezza: 'Lentezza', luminescenza: 'Luminescenza', aiuto: 'Aiuto (incantesimo)', senza_tracce: 'Passare senza tracce', eroismo: 'Eroismo', sfocatura: 'Sfocatura', vantaggio: 'Vantaggio (d20 con una freccia aggiunta)', svantaggio: 'Svantaggio (d20 con una freccia aggiunta)' };
 const nameOf = (id) => t(CONDITIONS.find(([x]) => x === id)?.[1] || EXTRA[id] || id);
 
 const ext = (href, text) => h('a', { href, target: '_blank', rel: 'noopener noreferrer', class: 'rt-web' }, text);
@@ -115,6 +111,16 @@ export function openCredits() {
   return modal({ title: t('Crediti'), body, outside: true, cls: 'settings', actions: [{ label: t('Chiudi'), value: true, cls: 'primary' }] });
 }
 
+/** Avvisi chiesti dagli editori dei giochi: testo ufficiale, da lasciare in inglese e parola per parola. */
+const GAME_NOTICES = () => {
+  const cc = 'https://creativecommons.org/licenses/by/4.0/legalcode';
+  return [
+    ['RPG Sheets is unofficial content provided under the Homebrew Content Policy of R. Talsorian Games and is not approved or endorsed by RTG. This content references materials that are the property of R. Talsorian Games and its licensees.'],
+    ['This work includes material taken from the System Reference Document 5.1 (“SRD 5.1”) by Wizards of the Coast LLC and available at ', ext('https://dnd.wizards.com/resources/systems-reference-document', 'https://dnd.wizards.com/resources/systems-reference-document'), '. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at ', ext(cc, cc), '.'],
+    ['This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by Wizards of the Coast LLC, available at ', ext('https://www.dndbeyond.com/srd', 'https://www.dndbeyond.com/srd'), '. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at ', ext(cc, cc), '.'],
+  ];
+};
+
 /** Finestra "Note legali e privacy": dove stanno i dati, marchi dei giochi, licenze. */
 export function openLegal() {
   const list = (items) => h('ul', { class: 'legal-list' }, items.map((x) => h('li', {}, x)));
@@ -131,8 +137,10 @@ export function openLegal() {
     list([
       t('Dungeons & Dragons e D&D sono marchi di Wizards of the Coast; Cyberpunk RED è un marchio di R. Talsorian Games. I nomi servono solo a dire con quale gioco è pensata ogni scheda.'),
       t('Questo progetto è gratuito e non è affiliato, sponsorizzato né approvato da loro.'),
-      t('L\'app non contiene testi dei manuali: le regole si leggono sui manuali; incantesimi e descrizioni li scrivi o li importi tu.'),
+      t('L\'app non copia i testi dei manuali: le condizioni sono riassunti riscritti; incantesimi e descrizioni li scrivi o li importi tu.'),
     ]),
+    h('h3', { class: 'set-h' }, t('Avvisi richiesti dagli editori')),
+    list(GAME_NOTICES().map((x) => h('span', { lang: 'en' }, x))),
     h('h3', { class: 'set-h' }, t('Licenze')),
     list([
       h('span', {}, t('Il codice dell\'app è open source, con licenza MIT: si usa così com\'è, senza garanzie.'), ' ', ext('https://github.com/LeoFari6/rpg-sheets', t('Codice sorgente'))),

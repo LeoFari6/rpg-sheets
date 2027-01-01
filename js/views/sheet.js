@@ -1,6 +1,6 @@
 import { h, icon, toast, modal, confirmDialog, download, menuButton, slugify, setUiDoc, closeMenusOn, calmSpaceOn, copyStyles } from '../ui.js';
 import { store } from '../store.js';
-import { allFields, applyRest, hasDawn, Engine, NO_AUTO, autoBlocked } from '../engine.js';
+import { allFields, applyRest, hasDawn, Engine, NO_AUTO, autoBlocked, numText } from '../engine.js';
 import { interpolate } from '../formula.js';
 import { renderSheet, compactSystem } from '../sheet-render.js';
 import { applyAccent } from '../theme.js';
@@ -17,7 +17,7 @@ import { conditionIcon } from '../conditions.js';
 import { runLevelUp, runLevelDown } from '../levelup.js';
 import { showRestRecap, askHitDice } from '../rest.js';
 import { effectList, afterRest, openConditionList } from '../effects.js';
-import { keepAwake, isPhone, shareJSON, pipSupported } from '../device.js';
+import { keepAwake, isPhone, pipSupported } from '../device.js';
 import { generalDraft, generalRows, saveGeneral, characterRows, toggleFieldsOf, actionButton, reopenSettings, SETTINGS_ACTIONS } from '../settings.js';
 import { formulaHelpButton } from '../formula-help.js';
 
@@ -49,25 +49,16 @@ export function closePip(keepId) {
   setUiDoc(null);
   try { w.close(); } catch { /* già chiusa */ }
 }
-// ---- scheda bloccata ----------------------------------------------------------------
-// Si blocca davvero ogni modifica (non solo l'aspetto): un campo bloccato non prende il cursore,
-// non riceve testo e i suoi pulsanti non rispondono. Restano liberi solo gli elementi del tavolo.
-const LOCK_FREE = [
-  '.f-resource', '.f-dots', '.f-deathsaves', '.f-hitdice', '.f-resources', '.f-checkbox', // PF, slot, tiri morte, dadi vita, risorse, ispirazione
-  '.sec[data-sec="monete"]', 'td[data-label="Qtà"]', // monete e quantità degli oggetti
-  '.feat-toggle', '.uses-btn', '.cast-btn', '.note-btn', // aprire i privilegi, usi, lancio, note
-  '.ctr-row', '.comp-toggle', '.comp-pf', '.comp-more', '.comp-heal', // contatori liberi, aprire i compagni, i loro PF e le creature uguali
-  '.rt-link', // collegamenti nei testi
-  '.eff-tag', // etichetta di una statistica cambiata da effetti: apre l'effetto
-  '.sec-head', '.lgroup-head', '.tabs', '.status-bar', '.pip-bar', // navigazione e barra di partita
-].join(', ');
-// dentro le parti libere, restano bloccati i pulsanti che modificano la scheda (es. creare o rinominare un contatore)
-const LOCK_ALWAYS = '.ctr-name, .ctr-add';
-const isLocked = (el) => !!el?.closest?.('.sheet') && (!el.closest(LOCK_FREE) || !!el.closest(LOCK_ALWAYS));
-function guardLock(root) {
+// ---- sola lettura (personaggi del gruppo) -------------------------------------------
+// Si ferma davvero ogni modifica (non solo l'aspetto): un campo non prende il cursore,
+// non riceve testo e i suoi pulsanti non rispondono.
+// `free`: cosa resta utilizzabile; `text`: avviso quando si prova a modificare.
+export function guardLock(root, { free, text }) {
+  const isLocked = (el) => !!el?.closest?.('.sheet') && !el.closest(free);
   let hint = 0;
-  const say = () => { if (Date.now() - hint > 4000) { hint = Date.now(); toast(t('Scheda bloccata: tocca il lucchetto in alto per modificarla')); } };
-  // casella contornata da un effetto: il tocco fuori dai valori apre l'effetto anche a scheda bloccata
+  const say = () => { if (Date.now() - hint > 4000) { hint = Date.now(); toast(text); } };
+  for (const type of ['pointerdown', 'mousedown', 'touchstart', 'wheel']) root.addEventListener(type, (e) => { if (isLocked(e.target)) e.stopImmediatePropagation(); }, { capture: true, passive: true });
+  // casella contornata da un effetto: il tocco fuori dai valori apre l'effetto anche in sola lettura
   const effBox = (e) => e.type === 'click' && e.target.closest?.('.f.tile.has-eff, .has-eff .stat-box, .has-eff .skill-row') && !e.target.closest('input, select, textarea, button, a, [tabindex]');
   const stop = (e) => { if (!isLocked(e.target) || effBox(e)) return; e.preventDefault(); e.stopImmediatePropagation(); say(); };
   for (const type of ['click', 'beforeinput', 'paste', 'drop', 'change']) root.addEventListener(type, stop, true);
@@ -76,7 +67,7 @@ function guardLock(root) {
     e.target.blur();
     say();
   }, true);
-  root.addEventListener('keydown', (e) => { if (isLocked(e.target) && e.target.matches('input, select, textarea, [contenteditable]')) { e.preventDefault(); say(); } }, true);
+  root.addEventListener('keydown', (e) => { if (isLocked(e.target) && (e.target.matches('input, select, textarea, [contenteditable]') || e.key !== 'Tab')) { e.preventDefault(); e.stopImmediatePropagation(); say(); } }, true);
 }
 
 // toccando la pagina, finestre e messaggi tornano a comparire qui (non nella finestra mobile)
@@ -112,6 +103,33 @@ const damage = { total: 0, timer: 0 };
 let printTarget = null; // { sys, id } del personaggio aperto
 let statusNow = null; // { apply, update } della barra di stato della scheda aperta
 
+// Su carta le sezioni vicine dello stesso tipo scorrono in colonne: i testi in due (righe più corte,
+// si leggono meglio), i gruppi di abilità in tre.
+function printColumns(secs) {
+  const kind = (s) => {
+    const fields = [...s.querySelectorAll('.f')];
+    if (fields.length && fields.every((f) => f.classList.contains('f-skill'))) return 'skills';
+    return fields.length && fields.every((f) => f.matches('.f-features, .f-richtext, .f-companions, .f-counters')) ? 'text' : '';
+  };
+  let run = [];
+  const close = () => {
+    const k = run.length && kind(run[0]);
+    const blocks = run.reduce((n, s) => n + s.querySelectorAll('.feat, .comp, .f-richtext').length, 0);
+    const long = run.some((s) => s.textContent.length > 600);
+    if ((k === 'skills' && run.length > 2) || (k === 'text' && (blocks > 1 || long))) {
+      const box = h('div', { class: `print-cols ${k}` });
+      run[0].before(box);
+      box.append(...run);
+    }
+    run = [];
+  };
+  for (const s of secs) {
+    if (run.length && (kind(s) !== kind(run[0]) || run[run.length - 1].nextElementSibling !== s)) close();
+    run.push(s);
+  }
+  close();
+}
+
 // Costruisce la versione da stampare di un personaggio (usata da buildPrint).
 export function makePrintRoot({ sys, name, values, options = {} }) {
   const sheet = renderSheet({ system: sys, values: structuredClone(values), options: { ...options, print: true } });
@@ -122,10 +140,20 @@ export function makePrintRoot({ sys, name, values, options = {} }) {
   // su carta i campi diventano testo semplice, che va a capo invece di essere tagliato
   root.querySelectorAll('input:not([type=checkbox]), select').forEach((el) => {
     if (el.hidden) { el.remove(); return; } // es. la scelta del dado vita quando la classe è nota
-    const text = el.tagName === 'SELECT' ? (el.value ? el.options[el.selectedIndex]?.text ?? '' : '') : el.value;
+    const text = el.tagName === 'SELECT' ? (el.value ? el.options[el.selectedIndex]?.text ?? '' : '') : el.type === 'number' ? numText(el.value) : el.value; // numeri con la virgola, come a schermo
     el.replaceWith(h('span', { class: `${el.className} print-value` }, text));
   });
   root.querySelectorAll('.feats-empty, .rt-empty').forEach((e) => e.remove());
+  // campi non compilati: via, così la scheda resta compatta
+  root.querySelectorAll('.f-text, .f-select, .f-number').forEach((f) => {
+    const v = f.querySelectorAll('.print-value');
+    if (v.length && ![...v].some((x) => x.textContent.trim())) f.remove();
+  });
+  // nessun peso scritto o nessun oggetto in sintonia: il conteggio non serve
+  if (root.querySelector('[data-key="carico"] .val')?.textContent.trim() === '0') root.querySelector('[data-key="carico"]').remove();
+  if (root.querySelector('[data-key="sintonia"] .val')?.textContent.trim() === '0') root.querySelectorAll('[data-key^="sintonia"]').forEach((f) => f.remove());
+  // scudo non posseduto (nome vuoto, 0 / 0): via anche i suoi numeri
+  if (!root.querySelector('[data-key="arm_scudo"]') && root.querySelector('[data-key="sp_scudo"] .res-max-input')?.textContent.trim() === '0') root.querySelectorAll('[data-key$="_scudo"]').forEach((f) => f.remove());
   // testi vuoti (es. Ideali non compilati): via anche l'etichetta
   root.querySelectorAll('.f-richtext').forEach((f) => { if (!f.querySelector('.rt-view p, .rt-view li')) f.remove(); });
   // via le sezioni (e le tab) rimaste senza contenuto
@@ -138,6 +166,12 @@ export function makePrintRoot({ sys, name, values, options = {} }) {
   root.querySelectorAll('.sheet-page').forEach((p) => {
     const tab = p.querySelector('.print-tab')?.textContent;
     p.querySelectorAll('.sec-head h2').forEach((h2) => { if (h2.textContent === tab) h2.closest('.sec-head').remove(); });
+  });
+  root.querySelectorAll('.sheet-page').forEach((p, i) => {
+    const secs = [...p.querySelectorAll('.sec')];
+    // la prima tab sta già sotto il nome; con una sola sezione basta il suo titolo
+    if (!i || (secs.length === 1 && secs[0].querySelector('.sec-head'))) p.querySelector('.print-tab')?.remove();
+    printColumns(secs);
   });
   return root;
 }
@@ -473,12 +507,11 @@ export function renderCharacter(root, id) {
     const pipStatus = sys.status ? statusBar(statusConfig(() => compact.el)) : null;
     // niente intestazione (più spazio): in alto solo condizioni e concentrazione (Annulla resta su Ctrl/Cmd+Z)
     const bar = h('div', { class: 'pip-bar' }, pipStatus?.el || h('span', { class: 'pip-bar-sp' }));
-    const pipRoot = h('div', { class: `pip-root${locked ? ' locked' : ''}` }, bar, compact.el);
+    const pipRoot = h('div', { class: 'pip-root' }, bar, compact.el);
     // Cerca: pulsante tondo fisso in basso a destra, resta lì cambiando tab e scorrendo
-    const find = h('button', { type: 'button', class: 'pip-find', title: t('Cerca nella scheda'), 'aria-label': t('Cerca nella scheda'), onclick: () => openSheetSearch(compact.el) }, conditionIcon('lente'));
+    const find = h('button', { type: 'button', class: 'pip-find', title: t('Cerca nella scheda'), 'aria-label': t('Cerca nella scheda'), onclick: () => openSheetSearch(compact.el) }, icon('search'));
     doc.body.replaceChildren(pipRoot, find);
     compact.refresh(); // ora che è nella finestra mobile: misure giuste subito (es. numeri degli effetti)
-    if (locked) guardLock(pipRoot);
     pip.view = { sheet: compact, status: pipStatus };
     fitPip(win);
   };
@@ -528,6 +561,8 @@ export function renderCharacter(root, id) {
     let after = null; // azione da fare dopo aver chiuso la finestra (esporta, stampa, duplica)
     const body = h('div', { class: 'set-list' });
     const later = (fn) => { after = fn; body.closest('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true })); };
+    const now = (fn) => fn(); // senza chiudere le impostazioni
+    const usesSpellList = allFields(sys).some((f) => (f.columns || []).some((c) => c.lookup?.source === 'incantesimi'));
     const action = (ico, label, fn) => actionButton(later, ico, label, fn);
     const personal = characterRows(sys, {
       get: () => draft,
@@ -543,12 +578,16 @@ export function renderCharacter(root, id) {
       ...generalRows(general),
       personal.length ? h('h3', { class: 'set-h' }, t('Questo personaggio')) : '',
       ...personal,
+      // elenchi da cui si sceglie nella scheda: si aprono sopra le impostazioni, che restano aperte
+      usesSpellList || sys.status ? h('h3', { class: 'set-h' }, t('Elenchi')) : '',
+      usesSpellList || sys.status ? h('div', { class: 'set-acts' },
+        usesSpellList ? actionButton(now, () => conditionIcon('libri'), t('Incantesimi'), () => openSpellList(sys.id)) : null,
+        sys.status ? actionButton(now, () => conditionIcon('elenco'), t('Condizioni'), async () => { await openConditionList(sys.id); updateStatus(); }) : null) : '',
       h('h3', { class: 'set-h' }, t('Aiuto')),
       h('div', { class: 'set-acts' }, formulaHelpButton(() => ({ sys, values: cur()?.values }))),
       h('h3', { class: 'set-h' }, t('File e copie')),
       h('div', { class: 'set-acts' },
         action('download', t('Esporta (.json)'), async () => { download(`${slugify(c.name)}.json`, await withImages(store.exportCharacter(c.id))); toast(t('Scheda esportata')); }),
-        action('print', t('Stampa / PDF'), () => { buildPrint(); window.print(); }),
         action('copy', t('Duplica'), () => { const d = store.duplicateCharacter(c.id); location.hash = `#/c/${d.id}`; }),
         // D&D 5e ↔ 5.5: stessi campi, cambia solo la scheda (e con lei regole ed elenchi)
         SWAP[sys.id] ? action('swap', t('Passa a {scheda}', { scheda: t(store.system(SWAP[sys.id])?.name) }), switchEdition) : null));
@@ -572,18 +611,6 @@ export function renderCharacter(root, id) {
     after?.(); // esporta, stampa, duplica
   };
 
-  // ---- blocco: la scheda è di sola lettura, tranne ciò che si usa al tavolo
-  // (PF, dadi vita, tiri contro morte, slot, usi dei privilegi, condizioni, monete, quantità)
-  const locked = !!c.options?.locked;
-  if (locked) nameInput.readOnly = true;
-  const toggleLock = () => {
-    const options = { ...(store.character(c.id)?.options || {}) };
-    if (locked) delete options.locked; else options.locked = true;
-    store.updateCharacter(c.id, { options });
-    toast(locked ? t('Scheda sbloccata') : t('Scheda bloccata: puoi segnare PF, slot, usi e condizioni'), 'ok');
-    redraw();
-  };
-
   // ---- passa il personaggio all'altra edizione di D&D (i campi sono gli stessi)
   const SWAP = { dnd5e: 'dnd2024', dnd2024: 'dnd5e' };
   const switchEdition = async () => {
@@ -598,27 +625,10 @@ export function renderCharacter(root, id) {
     redraw();
   };
 
-  // ---- invia il personaggio con il pannello di condivisione del dispositivo
-  const send = async () => {
-    const base = slugify(c.name);
-    const data = await withImages(store.exportCharacter(c.id));
-    let r = await shareJSON(base, data, c.name);
-    // preparare le immagini può far scadere il tocco: il browser ne vuole uno nuovo
-    if (r === 'gesture') {
-      const ok = await modal({ title: t('Personaggio pronto'), body: h('p', {}, t('Tocca Invia per scegliere a chi mandarlo.')),
-        actions: [{ label: t('Annulla'), value: false }, { label: t('Invia'), value: true, cls: 'primary' }] });
-      if (ok) r = await shareJSON(base, data, c.name);
-    }
-    if (r === 'unsupported' || r === 'gesture') {
-      download(`${base}.json`, data);
-      toast(t('Questo browser non può inviare file: la scheda è stata scaricata, mandala tu dal file salvato.'), 'info', 5000);
-    }
-  };
   // Riposi: applicano le regole del modello (es. slot del Warlock col riposo
   // breve, PF e slot col lungo) e recuperano gli usi dei privilegi.
   const canRest = !!sys.rests || allFields(sys).some((f) => f.type === 'features' && !f.variant); // diario e appunti non hanno usi
   // elenco incantesimi: solo nelle schede che lo usano (D&D)
-  const usesSpellList = allFields(sys).some((f) => (f.columns || []).some((c) => c.lookup?.source === 'incantesimi'));
   // riposo: applica le modifiche, aggiorna la scheda e mostra il riepilogo di cosa è stato recuperato
   const rest = async (kind) => {
     const before = structuredClone(store.character(c.id).values);
@@ -649,14 +659,13 @@ export function renderCharacter(root, id) {
   // manuali e PDF caricati (voce del menu ⋯): "indietro" nel lettore torna qui
   const pdfBack = `c/${encodeURIComponent(c.id)}`;
 
-  const header = h('header', { class: `topbar sheet-top${sys.theme ? ` ${sys.theme}` : ''}${locked ? ' locked' : ''}` },
+  const header = h('header', { class: `topbar sheet-top${sys.theme ? ` ${sys.theme}` : ''}` },
     h('a', { href: '#/', class: 'btn ghost sq', 'aria-label': t('Indietro'), title: t('Tutti i personaggi') }, icon('back')),
     h('div', { class: 'title-wrap' }, portrait, nameInput, h('span', { class: 'chip' }, t(sys.name))),
     h('div', { class: 'topbar-actions' },
-      locked ? h('button', { type: 'button', class: 'btn ghost sq lock-btn', title: t('Scheda bloccata: tocca per sbloccarla'), 'aria-label': t('Sblocca la scheda'), onclick: toggleLock }, conditionIcon('lucchetto')) : null,
       h('button', { type: 'button', class: 'btn ghost sq undo-btn', title: t('Annulla l\'ultima modifica'), 'aria-label': t('Annulla l\'ultima modifica'), disabled: !us.stack.length, onclick: undo }, icon('undo')),
-      h('button', { type: 'button', class: 'btn ghost sq search-btn', title: t('Cerca nella scheda'), 'aria-label': t('Cerca nella scheda'), onclick: () => openSheetSearch(sheet.el) }, conditionIcon('lente')),
-      pipSupported() ? h('button', { type: 'button', class: 'btn ghost sq pip-btn', title: t('Finestra mobile: la scheda resta sopra le altre finestre'), 'aria-label': t('Finestra mobile'), onclick: openPip }, conditionIcon('finestra')) : null,
+      h('button', { type: 'button', class: 'btn ghost sq search-btn', title: t('Cerca nella scheda'), 'aria-label': t('Cerca nella scheda'), onclick: () => openSheetSearch(sheet.el) }, icon('search')),
+      pipSupported() ? h('button', { type: 'button', class: 'btn ghost sq pip-btn', title: t('Finestra mobile: la scheda resta sopra le altre finestre'), 'aria-label': t('Finestra mobile'), onclick: openPip }, icon('pip')) : null,
       menuButton([
         sys.levelUp ? { label: t('Sali di livello'), icon: 'up', onClick: async () => {
           const r = await batch(t('Sali di livello'), () => runLevelUp(sys, store.character(c.id).values, apply, redraw));
@@ -667,17 +676,14 @@ export function renderCharacter(root, id) {
         canRest ? { label: t('Riposo lungo'), icon: () => conditionIcon('luna'), onClick: () => rest('lungo') } : null,
         // alba: solo se il personaggio ha qualcosa che si ricarica all'alba
         canRest ? { label: t('Alba: recupera le cariche'), icon: 'sun', when: () => { const x = store.character(c.id); return hasDawn(sys, x.values, x.options || {}); }, onClick: () => rest('alba') } : null,
-        usesSpellList ? { label: t('Elenco incantesimi'), icon: () => conditionIcon('libri'), onClick: () => openSpellList(sys.id) } : null,
-        sys.status ? { label: t('Elenco condizioni'), icon: () => conditionIcon('elenco'), onClick: async () => { await openConditionList(sys.id); updateStatus(); } } : null,
         sys.converter ? { label: t('Strumenti'), icon: () => conditionIcon('calcolatrice'), onClick: () => openTools({
           sysId: sys.id,
           // point buy: i punteggi scelti vanno nelle caratteristiche (si può annullare)
           applyStats: async (vals) => { await batch(t('Point buy'), () => Object.entries(vals).forEach(([k, v]) => apply(k, v))); redraw(); },
         }) } : null,
         { label: t('Manuali e PDF'), icon: 'file', onClick: () => openPdfPicker(pdfBack) },
-        { label: locked ? t('Sblocca la scheda') : t('Blocca la scheda'), icon: () => conditionIcon(locked ? 'lucchetto_aperto' : 'lucchetto'), onClick: toggleLock },
         { label: t('Impostazioni'), icon: 'gear', onClick: openSettings },
-        { label: t('Invia personaggio'), icon: 'share', onClick: send },
+        { label: t('Stampa / PDF'), icon: 'print', onClick: () => { buildPrint(); window.print(); } },
         { label: t('Elimina'), icon: 'trash', danger: true, onClick: async () => {
           if (await confirmDialog(t('Eliminare il personaggio?'), t('"{nome}" verrà eliminato da questo dispositivo.', { nome: c.name }), t('Elimina'), true)) {
             store.deleteCharacter(c.id); location.hash = '#/';
@@ -685,9 +691,8 @@ export function renderCharacter(root, id) {
         } },
       ], { title: t('Altre azioni') })));
 
-  const main = h('main', { class: `sheet-main${locked ? ' locked' : ''}` }, status?.el, sheet.el, fab);
+  const main = h('main', { class: 'sheet-main' }, status?.el, sheet.el, fab);
   syncFab();
-  if (locked) guardLock(main);
   root.append(header, main);
   // finestra mobile già aperta per questo personaggio: si ridisegna con la scheda
   if (pip?.id === c.id && !pip.win.closed) mountPip(pip.win);

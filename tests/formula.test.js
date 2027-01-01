@@ -1151,3 +1151,83 @@ test('blocca le modifiche automatiche: condizioni attive ma statistiche ferme', 
   assert.deepEqual(read(values), [17, '12 m', 1]);
   assert.deepEqual(read({ ...values, _no_auto: true }), [15, '9 m', 0]);
 });
+
+test('gruppo: riepilogo di un personaggio dai valori della scheda', async () => {
+  const { partySummary, bestOf } = await import('../js/party.js');
+  const sys = (id) => BUILTIN_SYSTEMS.find((s) => s.id === id);
+  const of = (s, title, label) => s.groups.find((g) => g.title === title).items.find((x) => x.label === label);
+  for (const id of ['dnd5e', 'dnd2024']) {
+    const s = partySummary(sys(id), { classe: 'Mago', livello: 5, int: 18, sag: 14, des: 14, ca: 13, pf_max: 27, velocita: '9 m', percezione: 1, ts_int: 1, lingue: 'Comune, Elfico' });
+    assert.equal(s.sub, 'Mago · Livello 5');
+    assert.equal(of(s, 'In gioco', 'Percezione passiva').num, 15); // 10 + 2 + 3
+    assert.equal(of(s, 'In gioco', 'Indagare passiva').num, 14);
+    assert.equal(of(s, 'In gioco', 'CD incantesimi').text, '15'); // 8 + 3 + 4
+    assert.equal(of(s, 'In gioco', 'PF massimi').num, 27);
+    assert.equal(of(s, 'In gioco', 'Velocità').text, '9 m');
+    assert.equal(s.groups[1].items.find((x) => x.label === 'Intelligenza').text, '+7');
+    assert.equal(s.texts[0].text, 'Comune, Elfico');
+    assert.match(s.texts[2].text, /^Percezione \+5$/);
+  }
+  // chi non lancia incantesimi non ha la CD; con due classi si vedono tutte e due
+  assert.equal(of(partySummary(sys('dnd5e'), { classe: 'Barbaro', livello: 3 }), 'In gioco', 'CD incantesimi').text, '—');
+  assert.equal(of(partySummary(sys('dnd5e'), { classe: 'Ladro', livello: 7 }), 'In gioco', 'CD incantesimi').text, '—');
+  const multi = partySummary(sys('dnd5e'), { multiclasse: true, classe: 'Mago', livello: 3, classe_2: 'Chierico', livello_2: 2, int: 16, sag: 12 });
+  assert.equal(multi.sub, 'Mago / Chierico · Livello 5');
+  assert.equal(of(multi, 'In gioco', 'CD incantesimi').text, '14 / 12');
+  const cy = partySummary(sys('cyberpunk-red'), { ruolo: 'Solo', rango: 4, int: 6, mov: 5, percezione: 4, cyberware: [{ nome: 'Neuroport' }, { nome: '' }] });
+  assert.equal(of(cy, 'Abilità', 'Percezione').num, 10);
+  assert.equal(cy.texts[0].text, 'Neuroport');
+  // valori vuoti: la struttura resta la stessa, così le colonne della tabella combaciano
+  assert.deepEqual(partySummary(sys('dnd5e'), {}).groups.map((g) => g.items.length), [8, 6]);
+  // il più alto si evidenzia solo se c'è una differenza
+  assert.equal(bestOf([{ num: 3 }, { num: 5 }, { num: null }]), 5);
+  assert.equal(bestOf([{ num: 5 }, { num: 5 }]), null);
+  assert.equal(bestOf([{ num: 5 }]), null);
+});
+
+test('scontro: ordine, turni e round', async () => {
+  const { startCombat, setEntry, addFoes, moveTurn, dropEntry } = await import('../js/combat.js');
+  let c = startCombat([{ cid: 'a', pf: 10, max: 12 }, { cid: 'b', pf: 8, max: 8 }]);
+  c = setEntry(setEntry(c, 'a', { init: 7 }), 'b', { init: 15 });
+  let n = 0;
+  c = addFoes(c, { name: 'Goblin', init: 7, pf: 7, count: 2 }, () => `g${++n}`);
+  assert.deepEqual(c.order.map((x) => x.id), ['b', 'a', 'g1', 'g2']); // a parità resta l'ordine di arrivo
+  assert.deepEqual(c.order.slice(2).map((x) => x.name), ['Goblin 1', 'Goblin 2']);
+  c = moveTurn(c); assert.equal(c.turn, 'b');
+  assert.equal(moveTurn(c, -1).turn, 'b'); // prima dell'inizio non si torna
+  c = moveTurn(moveTurn(moveTurn(c))); assert.equal(c.turn, 'g2'); assert.equal(c.round, 1);
+  c = moveTurn(c); assert.equal(c.turn, 'b'); assert.equal(c.round, 2);
+  assert.deepEqual([moveTurn(c, -1).turn, moveTurn(c, -1).round], ['g2', 1]);
+  c = dropEntry(c, 'b'); assert.equal(c.turn, 'a'); assert.equal(c.round, 2);
+  const last = dropEntry(moveTurn(moveTurn(c)), 'g2'); // tolto l'ultimo nel suo turno: comincia il round dopo
+  assert.deepEqual([last.turn, last.round], ['a', 3]);
+  assert.equal(dropEntry(moveTurn(addFoes(startCombat([]), { name: 'X' }, () => 'x')), 'x').turn, null);
+});
+
+test('scontro: a pari iniziativa si sceglie chi va prima', async () => {
+  const { canGoFirst, goFirst, setEntry, moveTurn } = await import('../js/combat.js');
+  const e = (id, init) => ({ id, name: id, init, pf: 5, max: 5 });
+  const c = { round: 1, turn: null, order: [e('a', 12), e('b', 12), e('c', 8), e('d', null), e('f', null)] };
+  assert.deepEqual(c.order.map((x) => canGoFirst(c, x.id)), [false, true, false, false, false]);
+  const s = goFirst(c, 'b');
+  assert.deepEqual(s.order.map((x) => x.id), ['b', 'a', 'c', 'd', 'f']);
+  assert.equal(setEntry(s, 'a', { pf: 1 }).order[0].id, 'b'); // la scelta resta
+  assert.equal(goFirst(c, 'c'), c);
+  const t1 = moveTurn(c); // tocca ad "a": se "b" passa avanti, tocca a "b"
+  assert.equal(goFirst(t1, 'b').turn, 'b');
+  assert.equal(canGoFirst(moveTurn(t1), 'b'), false); // non durante il proprio turno
+});
+
+test('promemoria del backup: solo dopo 15 giorni e se qualcosa è cambiato', async () => {
+  const { backupDue } = await import('../js/backup.js');
+  const D = 86400000; const now = 100 * D;
+  const old = { createdAt: 10 * D, updatedAt: 95 * D };
+  assert.equal(backupDue({ items: [], now }), null);
+  assert.equal(backupDue({ items: [{ createdAt: 90 * D, updatedAt: 99 * D }], now }), null); // appena arrivato
+  assert.deepEqual(backupDue({ items: [old], now }), { days: null }); // mai fatto
+  assert.deepEqual(backupDue({ items: [old], last: 60 * D, now }), { days: 40 });
+  assert.equal(backupDue({ items: [old], last: 86 * D, now }), null);
+  assert.deepEqual(backupDue({ items: [old], last: 85 * D, now }), { days: 15 });
+  assert.equal(backupDue({ items: [{ ...old, updatedAt: 50 * D }], last: 60 * D, now }), null); // niente di nuovo
+  assert.equal(backupDue({ items: [old], last: 60 * D, seen: 90 * D, now }), null); // già visto
+});

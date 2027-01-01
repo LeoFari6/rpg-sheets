@@ -5,6 +5,7 @@
 // Le personalizzate hanno anche durata, icona e modifiche alle statistiche: si creano, si attivano
 // e si modificano con effects.js (dove c'è anche la finestra "Elenco condizioni").
 // Ogni personaggio tiene una copia (_condizioni_info) di quelle attivate quando erano solo nome e testo.
+import { pipSupported } from './device.js';
 import { h } from './ui.js';
 import { t } from './i18n.js';
 import { listKey } from './spells.js';
@@ -47,7 +48,7 @@ export const CONDITIONS_2024 = CONDITIONS.map(([id, name, effect]) => [id, name,
 // Icone delle condizioni del manuale (e di concentrazione e indebolimento): in icons/condizioni/<id>.png,
 // disegni neri su fondo trasparente usati come maschera, così prendono il colore del tema.
 const COND_ICONS = new Set(['accecato', 'affascinato', 'afferrato', 'assordato', 'avvelenato', 'incapacitato', 'invisibile', 'paralizzato',
-  'pietrificato', 'prono', 'spaventato', 'stordito', 'privo_di_sensi', 'trattenuto', 'concentrazione', 'indebolimento', 'effetto', 'clessidra', 'infinito', 'pergamena', 'ispirazione', 'azione', 'privilegio', 'forma', 'compagno', 'drago', 'teschio', 'drone', 'zaino', 'libro', 'note', 'cyberocchio', 'processore', 'cybercuore', 'd4', 'd6', 'd8', 'd10', 'd12', 'd20', 'medicine', 'libri', 'elenco', 'luna', 'alba', 'tavolozza', 'finestra', 'lente', 'calcolatrice', 'righello', 'palmo', 'vantaggio', 'svantaggio', 'palizzata', 'muro', 'schivata', 'scudo_fede', 'scudo', 'velocita', 'benedizione', 'anatema', 'guida', 'ira', 'attacco', 'lentezza', 'luminescenza', 'aiuto', 'senza_tracce', 'lucchetto', 'lucchetto_aperto', 'eroismo', 'sfocatura']);
+  'pietrificato', 'prono', 'spaventato', 'stordito', 'privo_di_sensi', 'trattenuto', 'concentrazione', 'indebolimento', 'effetto', 'clessidra', 'infinito', 'pergamena', 'ispirazione', 'azione', 'privilegio', 'forma', 'compagno', 'drago', 'teschio', 'drone', 'zaino', 'libro', 'note', 'cyberocchio', 'processore', 'cybercuore', 'd4', 'd6', 'd8', 'd10', 'd12', 'd20', 'medicine', 'libri', 'elenco', 'luna', 'alba', 'tavolozza', 'calcolatrice', 'righello', 'palmo', 'vantaggio', 'svantaggio', 'palizzata', 'muro', 'schivata', 'scudo_fede', 'scudo', 'velocita', 'benedizione', 'anatema', 'guida', 'ira', 'attacco', 'lentezza', 'luminescenza', 'aiuto', 'senza_tracce', 'eroismo', 'sfocatura']);
 export const hasConditionIcon = (id) => COND_ICONS.has(id);
 
 // Ogni disegno si legge una volta e si tiene come dato (data URL): la finestra mobile non riesce
@@ -74,7 +75,8 @@ export function conditionIcon(id) {
   const el = h('span', { class: 'cond-ico', 'aria-hidden': 'true' });
   const data = icoData.get(id);
   el.style.setProperty('--ico', `url("${data || icoUrl(id)}")`);
-  if (!data) { loadIconData(id); icoWaiting.get(id)?.add(el); }
+  // grafica essenziale senza finestra mobile (telefoni): niente letture in più, e i disegni nascosti non si scaricano
+  if (!data && !(document.documentElement.dataset.look === 'lite' && !pipSupported())) { loadIconData(id); icoWaiting.get(id)?.add(el); }
   return el;
 }
 

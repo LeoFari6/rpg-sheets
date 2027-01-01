@@ -43,6 +43,7 @@ export function applyBackground(doc, id) {
   const bg = backgroundById(id);
   const root = doc.documentElement;
   wanted.set(doc, id);
+  if (root.dataset.look === 'lite') { applyNone(root); return; } // grafica essenziale: niente sfondi (la scelta resta salvata)
   const url = bg && backgroundUrl(bg);
   if (url instanceof Promise) {
     applyNone(root);
@@ -56,6 +57,8 @@ export function applyBackground(doc, id) {
   root.style.setProperty('--bg-art', `url("${url}")`);
   root.style.setProperty('--bg-art-size', bg.size || 'auto');
 }
+/** Rimette lo sfondo chiesto per ultimo, dopo un cambio di grafica. */
+export function refreshBackground(doc) { if (wanted.has(doc)) applyBackground(doc, wanted.get(doc)); }
 function applyNone(root) {
   root.classList.remove('bg-art', 'bg-fixed');
   root.style.removeProperty('--bg-art');

@@ -1,15 +1,25 @@
 import { h, icon, modal } from './ui.js';
 import { store } from './store.js';
+import { refreshBackground } from './backgrounds.js';
 import { t as tr } from './i18n.js';
+
+// Le grafiche tra cui scegliere (valore di data-look, nome). "paper" è la predefinita e non si scrive.
+export const LOOKS = [['paper', 'Stampata'], ['classic', 'Moderna'], ['lite', 'Essenziale']];
+export const currentLook = () => (LOOKS.some(([k]) => k === store.setting('look')) ? store.setting('look') : 'paper');
+export function saveLook(k) {
+  store.setSetting('look', k === 'paper' ? undefined : k);
+  applyTheme();
+}
 
 export function applyTheme() {
   const t = store.setting('theme') || 'auto';
   const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  // grafica: "stampata" (predefinita) o "classic", quella di prima (vedi data-look in style.css)
-  const classic = store.setting('look') === 'classic';
-  if (classic) document.documentElement.dataset.look = 'classic'; else delete document.documentElement.dataset.look;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0e0e0e' : classic ? '#f7f7f8' : '#e5e7e1');
+  // grafica: vedi data-look in style.css
+  const look = currentLook();
+  if (look === 'paper') delete document.documentElement.dataset.look; else document.documentElement.dataset.look = look;
+  refreshBackground(document); // "essenziale" non mostra gli sfondi
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? (look === 'lite' ? '#000000' : '#0e0e0e') : { classic: '#f7f7f8', lite: '#ffffff' }[look] || '#e5e7e1');
 }
 
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);

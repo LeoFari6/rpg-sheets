@@ -150,7 +150,7 @@ export function renderCounters(f, ctx, wrap) {
 // ---- compagni ed evocazioni -------------------------------------------------------
 // la foto si salva piccola (basta per un tondo): pesa poco nei dati del personaggio
 const PHOTO = 200;
-const PHOTO_HINT = () => tr('Trascina per spostarla, usa il cursore (o due dita) per lo zoom. Il cerchio mostra come si vedrà accanto al nome del compagno.');
+const PHOTO_HINT = () => tr('Trascina per spostarla, usa il cursore (o due dita) per lo zoom.');
 async function shrink(dataUrl) {
   const img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = dataUrl; });
   const cv = document.createElement('canvas');
@@ -166,7 +166,7 @@ async function choosePhoto() {
   try {
     const blob = await compressImage(file, 1600, 0.9);
     url = URL.createObjectURL(blob);
-    const cut = await cropImage(url, { hint: PHOTO_HINT() });
+    const cut = await cropImage(url, { hint: PHOTO_HINT(), round: false });
     if (!cut) return null;
     let orig = newImageId();
     try { await putImage(orig, blob); } catch { orig = null; /* senza archivio: si ritaglia solo la foto salvata */ }
@@ -178,7 +178,7 @@ async function recropPhoto(foto, orig) {
   try {
     const blob = orig ? await getImage(orig).catch(() => null) : null;
     url = blob ? URL.createObjectURL(blob) : '';
-    const cut = await cropImage(url || foto, { hint: PHOTO_HINT() });
+    const cut = await cropImage(url || foto, { hint: PHOTO_HINT(), round: false });
     return cut ? await shrink(cut) : null;
   } catch (e) { toast(e.message, 'error'); return null; } finally { if (url) URL.revokeObjectURL(url); }
 }

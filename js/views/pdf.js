@@ -8,7 +8,6 @@
 // PDF resta aperto lì, alla stessa pagina; dalla finestra un pulsante lo riporta nella pagina.
 import { h, icon, modal, toast, pickFile, copyStyles, setUiDoc, calmSpaceOn } from '../ui.js';
 import { pipSupported } from '../device.js';
-import { conditionIcon } from '../conditions.js';
 import { t } from '../i18n.js';
 import { getPdf, getPdfFile, updatePdf, openDocument, closeDocument, listPdfs, addPdf, fmtSize, ensureThumb, pdfjs } from '../pdfs.js';
 
@@ -93,7 +92,7 @@ export async function openPdfFloating(id, back = '') {
 /** Pulsante "apri in una finestra mobile" per una riga dell'elenco dei PDF (solo dove si può). */
 export const floatPdfButton = (p, back = '', after = null) => (pipSupported()
   ? h('button', { type: 'button', class: 'btn ghost sq pip-btn pdf-float', title: t('Apri in una finestra mobile'), 'aria-label': t('Apri «{nome}» in una finestra mobile', { nome: p.name }),
-    onclick: (e) => { e.preventDefault(); e.stopPropagation(); openPdfFloating(p.id, back); after?.(); } }, conditionIcon('finestra'))
+    onclick: (e) => { e.preventDefault(); e.stopPropagation(); openPdfFloating(p.id, back); after?.(); } }, icon('pip'))
   : null);
 
 // floatWin: il lettore nasce già nella finestra mobile (root = il suo body)
@@ -137,7 +136,7 @@ export async function renderPdf(root, id, back = '', floatWin = null) {
   const findNext = h('button', { type: 'button', class: 'btn ghost sq', title: t('Risultato successivo'), 'aria-label': t('Risultato successivo'), disabled: true, onclick: () => step(1) }, icon('down'));
   const findBar = h('div', { class: 'pdfv-find', hidden: true }, findInput, findInfo, findPrev, findNext,
     h('button', { type: 'button', class: 'btn ghost sq', title: t('Chiudi la ricerca'), 'aria-label': t('Chiudi la ricerca'), onclick: () => toggleFind(false) }, icon('x')));
-  const pipBtn = pipSupported() ? h('button', { type: 'button', class: 'btn ghost sq pip-btn', title: t('Finestra mobile: il PDF resta sopra le altre finestre'), 'aria-label': t('Finestra mobile'), onclick: () => togglePip() }, conditionIcon('finestra')) : null;
+  const pipBtn = pipSupported() ? h('button', { type: 'button', class: 'btn ghost sq pip-btn', title: t('Finestra mobile: il PDF resta sopra le altre finestre'), 'aria-label': t('Finestra mobile'), onclick: () => togglePip() }, icon('pip')) : null;
   const findBtn = h('button', { type: 'button', class: 'btn ghost sq', title: t('Cerca nel PDF'), 'aria-label': t('Cerca nel PDF'), onclick: () => toggleFind() }, icon('search'));
 
   const header = h('header', { class: 'topbar pdfv-top' },

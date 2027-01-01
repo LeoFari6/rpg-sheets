@@ -17,10 +17,10 @@ import { reveal, highlight, findTarget } from './search.js';
 import { t as tr, tValues, toStored, locale } from './i18n.js';
 import { renderCounters, renderCompanions } from './extras.js';
 
-// options.weight: mostra campi e colonne marcati "weight" (peso/ingombro).
+// options.noWeight: nasconde campi e colonne marcati "weight" (peso/ingombro).
 // options.print: versione da stampare (tutte le tab in fila, tutto aperto, niente vuoti).
 // onEffect(ids): tocco sull'etichetta di una statistica cambiata da effetti (si apre l'effetto)
-export function renderSheet({ system, values, onChange, options = { weight: true }, initialTab, onTab, batch, onEffect = null }) {
+export function renderSheet({ system, values, onChange, options = {}, initialTab, onTab, batch, onEffect = null }) {
   let engine = null;
   const getEngine = () => (engine ||= new Engine(system, values));
   const updaters = [];
@@ -294,7 +294,6 @@ function renderSection(s, ctx) {
   const grid = h('div', { class: `grid${s.tiles ? ' tiles' : ''}`, dataset: { cols } });
   for (const f of s.fields || []) {
     if (f.weight && !ctx.showWeight) continue;
-    if (f.needs && !ctx.options?.[f.needs]) continue; // campo legato a un'opzione del personaggio (es. sintonia)
     if (f.menu && (f.type === 'checkbox' || f.type === 'select')) continue; // si sceglie dalle impostazioni della scheda
     if (f.hidden) continue; // campo di appoggio per le formule, non si mostra
     try {
@@ -1457,7 +1456,7 @@ const FIELD_RENDERERS = {
     };
     const setHidden = (list) => ctx.set('_azioni_nascoste', list.length ? list : undefined);
     const drawActions = (eng) => {
-      if (ctx.options?.noActions) { actHead.hidden = actBox.hidden = true; return false; }
+      if (f.actionsOnly && ctx.options?.noActions) { actHead.hidden = actBox.hidden = true; return false; }
       const all = collectActions(eng);
       const hidden = new Set(hiddenList());
       const visible = all.filter((e) => !hidden.has(e.id));
@@ -1645,10 +1644,17 @@ const FIELD_RENDERERS = {
   //     (anche su telefono), con la prima colonna sempre visibile.
   list(f, ctx, wrap) {
     const groupCol = f.groupBy ? (f.columns || []).find((c) => c.key === f.groupBy) : null;
-    // in stampa le colonne "note" (finestre a comparsa) non servono
+    // in stampa le note vanno sotto la riga (non in una colonna) e le colonne rimaste vuote si tolgono
     // ifAny: colonna che compare solo se qualche riga ha un valore (es. una colonna vecchia, tenuta per i dati già scritti)
     const filled = (c) => (raw(f, ctx) || []).some((r) => String(r?.[c.key] ?? '').trim() !== '');
-    const cols = (f.columns || []).filter((c) => (!c.weight || ctx.showWeight) && (!c.needs || ctx.options?.[c.needs]) && c !== groupCol && !(ctx.print && c.type === 'notes') && (!c.ifAny || filled(c)));
+    const canDrop = (c) => c.max || ['text', 'select', 'number', 'checkbox'].includes(c.type);
+    const used = (c) => (raw(f, ctx) || []).some((r) => (c.max ? r?.[c.max] : c.type === 'checkbox' ? r?.[c.key] : String(r?.[c.key] ?? '').trim()));
+    const weighed = ctx.print && (f.columns || []).some((c) => c.weight && canDrop(c) && used(c)); // senza pesi scritti, su carta niente colonne del peso
+    const cols = (f.columns || []).filter((c) => (!c.weight || ctx.showWeight) && c !== groupCol && !(ctx.print && c.type === 'notes') && (!c.ifAny || filled(c)))
+      .filter((c, i) => !ctx.print || !i || (c.weight && !weighed ? false : !canDrop(c) || used(c)));
+    // in stampa un elenco di soli nomi e quantità (es. l'inventario) sta su due colonne
+    const twoUp = ctx.print && !groupCol && cols.length > 1 && /^q/.test(cols.at(-1).key) && cols.slice(1, -1).every((c) => c.type === 'checkbox') && (raw(f, ctx) || []).length > 3;
+    const noteCols = ctx.print ? (f.columns || []).filter((c) => c.type === 'notes') : [];
     const scroll = !!f.scroll;
     const rows = () => {
       const v = raw(f, ctx);
@@ -1672,7 +1678,7 @@ const FIELD_RENDERERS = {
     const total = (m) => `${cols.reduce((t, c) => t + (narrow(c) ? narrowRem(c) : minRem(c, m)), 2.4) + (m ? 0.25 : 0.4) * cols.length}rem`;
     const vars = {
       '--cols': `${cols.map((c) => track(c, false)).join(' ')} 2.4rem`,
-      '--cols-m': `${cols.map((c) => track(c, true)).join(' ')} 2.4rem`,
+      '--cols-m': `${cols.map((c) => track(c, true)).join(' ')}${ctx.print ? '' : ' 2.4rem'}`,
       '--minw': scroll ? total(false) : '0',
       '--minw-m': scroll ? total(true) : '0',
     };
@@ -1845,6 +1851,11 @@ const FIELD_RENDERERS = {
         line.append(td);
       }
       refresh();
+      for (const c of noteCols) {
+        const text = String(rows()[ri]?.[c.key] || '');
+        if (text.trim()) line.append(h('td', { class: 'print-note' }, richText(text)));
+      }
+      if (ctx.print) return line;
       line.append(h('td', { class: 'cell-actions' }, h('button', {
         type: 'button', class: 'btn ghost sq small', 'aria-label': tr('Elimina riga'), title: tr('Elimina riga'),
         onclick: () => { const next = structuredClone(rows()); next.splice(ri, 1); commit(next); rebuild(); },
@@ -1997,7 +2008,7 @@ const FIELD_RENDERERS = {
         ? h('th', { class: 'th-icon', title: tr(c.label), 'aria-label': tr(c.label) }, icon('note'))
         : h('th', { title: tr(c.title) || null, class: c.type === 'checkbox' ? 'th-check' : c.type === 'number' ? 'th-num' : null }, tr(c.label) || c.key))), h('th', {}, ''))));
       const tbody = h('tbody', {}, entries.map(({ row, ri }) => rowEl(row, ri)));
-      const wrap = h('div', { class: 'table-wrap' }, h('table', { class: `list${scroll ? ' list-scroll' : ''}` }, entries.length ? head : null, tbody));
+      const wrap = h('div', { class: 'table-wrap' }, h('table', { class: `list${scroll ? ' list-scroll' : ''}${twoUp ? ' print-two' : ''}` }, entries.length ? head : null, tbody));
       if (scroll) {
         wrap.addEventListener('scroll', () => clipUnderName(wrap), { passive: true });
         ctx.updaters.push(() => clipUnderName(wrap));
@@ -2210,6 +2221,11 @@ function notesButton(c, getRow, save, getTitle) {
     b.setAttribute('aria-label', `${tr(c.label || 'Note')}${text.trim() ? '' : ` (${tr('vuoto')})`}`);
   };
   b.addEventListener('click', async () => {
+    if (b.closest('.readonly')) { // personaggio del gruppo: si legge soltanto
+      const text = String(getRow()?.[c.key] || '');
+      modal({ title: `${tr(getTitle())} · ${tr(c.label || 'Note')}`, wide: true, outside: true, body: text.trim() ? richText(text) : h('p', { class: 'muted' }, tr('vuoto')), actions: [{ label: tr('Chiudi'), value: true, cls: 'primary' }] });
+      return;
+    }
     const ed = richEditor({ value: String(getRow()?.[c.key] || ''), rows: 10, links: false, placeholder: tr('Scrivi qui…'), onInput: (v) => save(v) });
     setTimeout(() => ed.focus?.(true), 0);
     await modal({ title: `${tr(getTitle())} · ${tr(c.label || 'Note')}`, wide: true, body: ed.el, actions: [{ label: tr('Fatto'), value: true, cls: 'primary' }] });

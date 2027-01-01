@@ -285,8 +285,8 @@ export class Engine {
   }
 }
 
-/** Il peso/ingombro è attivo per questo personaggio? */
-export const weightEnabled = (options) => !!options?.weight;
+/** Il peso/ingombro è attivo per questo personaggio? (di base sì) */
+export const weightEnabled = (options) => !options?.noWeight;
 
 /** Il modello contiene campi o colonne legati al peso? */
 export const hasWeight = (system) => allFields(system).some((f) => f.weight || (f.columns || []).some((c) => c.weight));

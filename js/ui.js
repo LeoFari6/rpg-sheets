@@ -56,10 +56,9 @@ export const icon = (name) => {
     pause: 'M9 5v14M15 5v14',
     cut: 'M6 9a3 3 0 100-6 3 3 0 000 6zM6 21a3 3 0 100-6 3 3 0 000 6zM20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12',
     swap: 'M4 8h13l-3-3M20 16H7l3 3',
-    search: 'M11 18a7 7 0 100-14 7 7 0 000 14zM20 20l-4-4',
-    pip: 'M3 5h18v14H3zM12.5 11.5h6v5h-6z',
+    search: 'M10.5 17a6.5 6.5 0 100-13 6.5 6.5 0 000 13zM15.2 15.2L20 20',
+    pip: 'M5.5 5h13a2 2 0 012 2v10a2 2 0 01-2 2h-13a2 2 0 01-2-2V7a2 2 0 012-2zM12.4 12.8h4.4M12.4 14.9h4.4M12.4 13.85h4.4',
     hourglass: 'M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9',
-    share: 'M12 15V3M8 7l4-4 4 4M5 12v7a2 2 0 002 2h10a2 2 0 002-2v-7',
     next: 'M5 5l8 7-8 7M15 5v14',
     awake: 'M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4M8 12a4 4 0 108 0 4 4 0 00-8 0z',
     layout: 'M5 4h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V5a1 1 0 011-1zM4 9.5h16M10 9.5V20',
@@ -152,6 +151,10 @@ export function toast(message, kind = 'info', ms = 2600) {
   // se c'è una finestra aperta, i messaggi vanno sopra di lei (altrimenti restano dietro, oscurati)
   const parent = [...doc.querySelectorAll('dialog[open]')].at(-1) || doc.body;
   if (host.parentNode !== parent) parent.appendChild(host);
+  // sul telefono la tastiera copre il fondo della pagina: il messaggio le sta sopra
+  const vv = doc.defaultView?.visualViewport;
+  const kb = vv && vv.scale < 1.05 ? doc.documentElement.clientHeight - vv.height - vv.offsetTop : 0;
+  host.style.setProperty('--kb', `${kb > 80 ? Math.round(kb) : 0}px`);
   const el = h('div', { class: `toast toast-${kind}` }, message);
   host.append(el);
   setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 300); }, ms);
@@ -203,6 +206,15 @@ export function download(filename, data, type = 'application/json') {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** Come pickFile, ma se ne possono scegliere più di uno: restituisce un elenco. */
+export function pickFiles(accept = '.json,application/json,.txt,text/plain') {
+  return new Promise((resolve) => {
+    const input = h('input', { type: 'file', accept, multiple: true, style: { display: 'none' } });
+    input.addEventListener('change', () => { resolve([...input.files]); input.remove(); });
+    uiDoc().body.append(input);
+    input.click();
+  });
+}
 export function pickFile(accept = '.json,application/json,.txt,text/plain') { // .txt: personaggi inviati da Android
   return new Promise((resolve) => {
     const input = h('input', { type: 'file', accept, style: { display: 'none' } });

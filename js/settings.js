@@ -4,7 +4,7 @@ import { h, icon, modal, confirmDialog, pickFile, toast } from './ui.js';
 import { store } from './store.js';
 import { t, lang, setLang, LANGS } from './i18n.js';
 import { allFields, hasWeight, weightEnabled, NO_AUTO, autoBlocked } from './engine.js';
-import { applyTheme, pickAccent, ACCENTS, applyAccent } from './theme.js';
+import { applyTheme, pickAccent, ACCENTS, applyAccent, LOOKS, currentLook, saveLook } from './theme.js';
 import { keepAwake, awakeSupported, isPhone } from './device.js';
 import { BACKGROUNDS, backgroundById, backgroundUrl, isOwnBackground } from './backgrounds.js';
 import { compressImage, newImageId, putImage } from './images.js';
@@ -39,9 +39,8 @@ const segRow = ({ ico, title, text, choices, current, onPick, app = false }) => 
 // Si modificano su una bozza, salvata alla chiusura della finestra (saveGeneral).
 
 /** Bozza delle impostazioni generali attuali. */
-export const generalDraft = () => ({ lang, theme: store.setting('theme') || 'auto', look: store.setting('look') || 'paper', awake: !!store.setting('awake') });
+export const generalDraft = () => ({ lang, theme: store.setting('theme') || 'auto', look: currentLook(), awake: !!store.setting('awake') });
 
-const saveLook = (k) => { store.setSetting('look', k === 'classic' ? k : undefined); applyTheme(); };
 
 /** Righe delle impostazioni generali: modificano la bozza `draft`. */
 export function generalRows(draft) {
@@ -60,7 +59,7 @@ export function generalRows(draft) {
     }),
     segRow({
       ico: 'layout', title: t('Grafica'),
-      choices: [['paper', t('Stampata')], ['classic', t('Moderna')]], current: draft.look, app: true,
+      choices: LOOKS.map(([k, name]) => [k, t(name)]), current: draft.look, app: true,
       onPick: (k) => { draft.look = k; saveLook(k); }, // si vede subito, come il tema
     }),
     // schermo sempre acceso: solo su telefono e tablet (al computer non serve)
@@ -225,6 +224,23 @@ function styleRows({ get, onBackground, onAccent }) {
   ];
 }
 
+// Riga "Altre opzioni": un tocco mostra o nasconde le righe raccolte, subito sotto
+function moreRow(rows) {
+  rows.forEach((r) => r.classList.add('set-sub'));
+  const row = h('button', { type: 'button', class: 'set-row set-more', 'aria-expanded': 'false', onclick: () => {
+    const open = row.getAttribute('aria-expanded') !== 'true';
+    row.setAttribute('aria-expanded', String(open));
+    if (open) { row.after(...rows); rows.at(-1).scrollIntoView({ block: 'nearest' }); } else rows.forEach((r) => r.remove());
+  } },
+    h('span', { class: 'set-ico' }, icon('gear')),
+    h('span', { class: 'set-txt' }, h('strong', {}, t('Altre opzioni'))),
+    icon('down'));
+  return row;
+}
+
+// stacco tra due gruppi di righe
+const gap = () => h('div', { class: 'set-gap' });
+
 /**
  * Opzioni facoltative di un personaggio. `get()` = { options, values } attuali,
  * `setOpt(k, on)` e `setValue(k, v)` le salvano. `background`: mostra anche la scelta di sfondo e colore
@@ -270,8 +286,10 @@ export function characterRows(sys, { get, setOpt, setValue, background = false, 
     }));
   }
   refreshNeeds();
-  return [
-    ...toggleRows.values(),
+  const resField = allFields(sys).find((f) => f.type === 'resources');
+  const resOff = resField?.actionsOnly ? 'noActions' : 'noResources';
+  // opzioni che si toccano di rado: raccolte in una riga sola, che si apre
+  const extra = [
     // caselle che possono diventare un contatore (es. ispirazione)
     ...allFields(sys).filter((f) => f.counterOption).map((f) => switchRow({
       ico: fieldIcon(f.settingIcon || 'list'), title: t(f.counterLabel || f.label),
@@ -290,15 +308,20 @@ export function characterRows(sys, { get, setOpt, setValue, background = false, 
       text: t('Si attiva da sola a 0 PF, si toglie quando ti curi.'),
       on: !get().options.noAutoKO, onChange: (on) => setOpt('noAutoKO', !on),
     }) : null,
-    allFields(sys).some((f) => f.type === 'resources' && !f.actionsOnly) ? switchRow({ // (solo azioni: c'è già la riga sotto)
-      ico: 'list', title: t('Riquadro Risorse e azioni'),
-      text: t('Slot, usi e azioni in fondo alla tab Principale.'),
-      on: !get().options.noResources, onChange: (on) => setOpt('noResources', !on),
+    hasWeight(sys) ? switchRow({
+      ico: 'weight', title: t('Peso e ingombro'),
+      text: t('Peso degli oggetti e capacità di carico.'),
+      on: weightEnabled(get().options), onChange: (on) => setOpt('noWeight', !on),
     }) : null,
-    allFields(sys).some((f) => f.type === 'resources') ? switchRow({
-      ico: conditionIcon('azione'), title: t('Azioni disponibili'),
-      text: t(allFields(sys).find((f) => f.type === 'resources')?.settingText || 'Nel riquadro: cosa puoi usare, diviso per azione.'),
-      on: !get().options.noActions, onChange: (on) => setOpt('noActions', !on),
+  ].filter(Boolean);
+  return [
+    ...toggleRows.values(),
+    toggles.some((f) => f.menuNeeds) ? gap() : null, // il multiclasse e le sue opzioni stanno insieme
+    // un'opzione sola: il riquadro con slot e usi e, dentro, le azioni (dove c'è solo l'elenco delle azioni, quello)
+    resField ? switchRow({
+      ico: conditionIcon('azione'), title: t(resField.actionsOnly ? 'Azioni disponibili' : 'Risorse e azioni'),
+      text: t(resField.settingText || 'Slot, usi e azioni disponibili, in fondo alla tab Principale.'),
+      on: !get().options[resOff], onChange: (on) => setOpt(resOff, !on),
     }) : null,
     compField ? switchRow({
       ico: fieldIcon(compSec?.settingIcon || 'paw'), title: t(compSec?.title || 'Compagni ed evocazioni'),
@@ -310,16 +333,6 @@ export function characterRows(sys, { get, setOpt, setValue, background = false, 
       text: t('Le creature in cui ti trasformi, in una tab.'),
       on: !!get().options.wildShapes, onChange: (on) => setOpt('wildShapes', on),
     }) : null,
-    hasWeight(sys) ? switchRow({
-      ico: 'weight', title: t('Peso e ingombro'),
-      text: t('Peso degli oggetti e capacità di carico.'),
-      on: weightEnabled(get().options), onChange: (on) => setOpt('weight', on),
-    }) : null,
-    allFields(sys).some((f) => f.needs === 'attunement' || f.columns?.some((c) => c.needs === 'attunement')) ? switchRow({
-      ico: 'check', title: t('Sintonia degli oggetti magici'),
-      text: t('Casella "Sint." nell\'inventario e conteggio degli oggetti in sintonia.'),
-      on: !!get().options.attunement, onChange: (on) => setOpt('attunement', on),
-    }) : null,
     sys.sections.some((s) => s.option === 'chargedSpells') ? switchRow({
       ico: conditionIcon('palmo'), title: t('Incantesimi a cariche'),
       text: t('Incantesimi senza slot (oggetti, specie, talenti), in una sezione a parte.'),
@@ -327,9 +340,11 @@ export function characterRows(sys, { get, setOpt, setValue, background = false, 
     }) : null,
     sys.status ? switchRow({
       ico: conditionIcon(sys.effects?.icon) || conditionIcon('effetto'), title: t('Niente modifiche automatiche'),
-      text: t('Condizioni e privilegi non cambiano da soli la scheda: li applichi tu.'),
+      text: t('Condizioni e privilegi non cambiano da soli la scheda.'),
       on: autoBlocked(get().values), onChange: (on) => setValue(NO_AUTO, on || undefined),
     }) : null,
+    ...(extra.length > 1 ? [moreRow(extra)] : extra),
+    background ? gap() : null, // l'aspetto è un'altra cosa rispetto alle regole
     ...(background ? styleRows({ get, onBackground, onAccent }) : []),
   ].filter(Boolean);
 }
@@ -343,7 +358,7 @@ const setFlag = (obj, k, on) => { if (on) obj[k] = true; else delete obj[k]; };
  */
 export const actionButton = (later, ico, label, fn, now = false, sub = '') => h('button', { type: 'button', class: 'set-act', onclick: () => {
   if (now) { fn(); later(null); } else later(fn);
-} }, icon(ico), h('span', {}, label), sub ? h('small', {}, sub) : null);
+} }, typeof ico === 'function' ? ico() : icon(ico), h('span', {}, label), sub ? h('small', {}, sub) : null);
 
 /** Pulsante in fondo alle impostazioni. Fatto, un tocco fuori o Esc chiudono e salvano. */
 export const SETTINGS_ACTIONS = () => [{ label: t('Fatto'), value: true, cls: 'primary' }];

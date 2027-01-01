@@ -27,7 +27,7 @@
       var t = (JSON.parse(localStorage.getItem('gdr-schede/v1')) || {}).settings || {};
       var dark = t.theme === 'dark' || (t.theme !== 'light' && matchMedia('(prefers-color-scheme: dark)').matches);
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-      if (t.look === 'classic') document.documentElement.dataset.look = 'classic';
+      if (t.look === 'classic' || t.look === 'lite') document.documentElement.dataset.look = t.look;
     } catch (e) {}
   </script>
 </head>

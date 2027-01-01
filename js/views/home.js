@@ -1,5 +1,5 @@
 import { h, icon, modal, toast, confirmDialog, download, pickFile, menuButton, relativeTime, slugify } from '../ui.js';
-import { store } from '../store.js';
+import { store, MAX_PINNED } from '../store.js';
 import { allFields, defaultValue, Engine } from '../engine.js';
 import { applyAccent } from '../theme.js';
 import { withImages, importImages } from '../images.js';
@@ -11,12 +11,32 @@ import { openConditionList, myConditions } from '../effects.js';
 import { openTools } from '../tools.js';
 import { loadSpells } from '../spells.js';
 import { openGeneralSettings, reopenSettings, askCharacterOptions, nameTitle } from '../settings.js';
+import { backupDue } from '../backup.js';
+import { libraryFrame, markText, normText } from '../library.js';
+import { isPhone } from '../device.js';
 import { listPdfs, addPdf, updatePdf, deletePdf } from '../pdfs.js';
+import { partySection } from './party.js';
 import { pdfHref, pdfRowContent, floatPdfButton } from './pdf.js';
 
-// personaggi visibili nella home prima di "Mostra tutti" (la scelta vale finché resti nell'app)
+async function exportBackup() {
+  download(`rpg-sheets-backup-${new Date().toISOString().slice(0, 10)}.json`, await withImages(store.exportAll()));
+  store.setSetting('backup', Date.now());
+  toast(t('Backup esportato'));
+}
+// Una riga in cima alla home, solo se il backup manca da 15 giorni e qualcosa è cambiato: × la toglie per altri 15.
+function backupReminder(root) {
+  const due = backupDue({ items: [...store.characters(), ...store.parties()], last: store.setting('backup'), seen: store.setting('backupVisto') });
+  if (!due) return null;
+  const when = due.days === null ? t('Nessun backup recente') : due.days === 0 ? t('Ultimo backup: oggi') : due.days === 1 ? t('Ultimo backup: ieri') : t('Ultimo backup: {n} giorni fa', { n: due.days });
+  return h('aside', { class: 'backup-note', 'aria-label': t('Promemoria del backup') },
+    icon('download'),
+    h('p', { class: 'backup-txt' }, h('strong', {}, when), h('span', {}, t('I tuoi dati stanno solo in questo browser.'))),
+    h('button', { type: 'button', class: 'btn small backup-do', onclick: async () => { await exportBackup(); rerender(root); } }, t('Fai un backup')),
+    h('button', { type: 'button', class: 'backup-x', title: t('Ricordamelo tra 15 giorni'), 'aria-label': t('Ricordamelo tra 15 giorni'), onclick: () => { store.setSetting('backupVisto', Date.now()); rerender(root); } }, icon('x')));
+}
+
+// personaggi visibili nella home (i fissati, poi gli ultimi modificati): gli altri sono nell'elenco completo
 const MAX_VISIBLE = 5;
-let showAll = false;
 
 export function renderHome(root) {
   const chars = store.characters();
@@ -26,7 +46,7 @@ export function renderHome(root) {
   const openSettings = async () => {
     const redrawn = await openGeneralSettings({ lists: builtins.map(listGroup).filter(Boolean), files: [
       { ico: 'upload', label: t('Importa personaggio o backup (.json)'), fn: () => importFile(root), now: true },
-      { ico: 'download', label: t('Esporta backup completo'), fn: async () => { download(`rpg-sheets-backup-${new Date().toISOString().slice(0, 10)}.json`, await withImages(store.exportAll())); toast(t('Backup esportato')); } },
+      { ico: 'download', label: t('Esporta backup completo'), fn: exportBackup },
     ] });
     if (!redrawn) rerender(root);
   };
@@ -36,17 +56,16 @@ export function renderHome(root) {
       // impostazioni generali (lingua, tema…), elenchi di ogni scheda, importa ed esporta del backup
       h('button', { type: 'button', class: 'btn ghost sq', title: t('Impostazioni'), 'aria-label': t('Impostazioni'), onclick: openSettings }, icon('gear'))));
 
-  // al massimo MAX_VISIBLE personaggi; gli altri compaiono con "Mostra tutti"
-  const visible = showAll ? chars : chars.slice(0, MAX_VISIBLE);
   const charGrid = h('div', { class: 'cards' },
     h('button', { type: 'button', class: 'card card-new', onclick: () => newCharacter() }, icon('plus'), h('span', {}, t('Nuovo personaggio'))),
-    visible.map((c) => characterCard(c, root)));
+    chars.slice(0, MAX_VISIBLE).map((c) => characterCard(c, root)));
   const more = chars.length > MAX_VISIBLE
-    ? h('button', { type: 'button', class: 'btn small ghost show-all', onclick: () => { showAll = !showAll; rerender(root); } },
-      icon(showAll ? 'up' : 'down'), h('span', {}, showAll ? t('Mostra meno') : t('Mostra tutti ({n})', { n: chars.length })))
+    ? h('button', { type: 'button', class: 'btn small ghost show-all', onclick: () => openCharacterList(root) },
+      icon('list'), h('span', {}, t('Mostra tutti ({n})', { n: chars.length })))
     : null;
 
   root.append(header, h('main', { class: 'home' },
+    backupReminder(root),
     h('section', { class: 'home-sec' },
       h('div', { class: 'home-sec-head' }, h('h2', {}, t('Personaggi')), h('span', { class: 'count' }, chars.length || '')),
       chars.length ? null : h('p', { class: 'muted intro' }, t('Crea il tuo primo personaggio: scheda di D&D (5ª edizione o 5.5) oppure di Cyberpunk RED. Tutto resta salvato in questo browser.')),
@@ -56,6 +75,7 @@ export function renderHome(root) {
       h('div', { class: 'home-sec-head' }, h('h2', {}, t('Schede'))),
       h('div', { class: 'picks' }, builtins.map((s) => pickCard(s)))),
 
+    partySection(),
     pdfSection(root)));
   reopenSettings(openSettings); // dopo un cambio di lingua
 }
@@ -172,25 +192,73 @@ function portrait(c, sys) {
   return h('span', { class: 'avatar avatar-ph', 'aria-hidden': 'true' }, initials || '?');
 }
 
+// Menu ⋯ di un personaggio, nella home e nell'elenco. `after` ridisegna dove serve.
+const characterMenu = (c, after) => menuButton([
+  { label: c.pinned ? t('Togli dalla cima') : t('Fissa in cima'), icon: 'pin', onClick: () => {
+    if (store.setPinned(c.id, !c.pinned)) after();
+    else toast(t('Puoi fissare al massimo {n} personaggi: prima togline uno.', { n: MAX_PINNED }));
+  } },
+  { label: t('Duplica'), icon: 'copy', onClick: () => { store.duplicateCharacter(c.id); after(); } },
+  { label: t('Esporta (.json)'), icon: 'download', onClick: async () => download(`${slugify(c.name)}.json`, await withImages(store.exportCharacter(c.id))) },
+  { label: t('Elimina'), icon: 'trash', danger: true, onClick: async () => {
+    if (await confirmDialog(t('Eliminare il personaggio?'), t('"{nome}" verrà eliminato da questo dispositivo. L\'operazione non si può annullare.', { nome: c.name }), t('Elimina'), true)) {
+      store.deleteCharacter(c.id); after(); toast(t('Personaggio eliminato'));
+    }
+  } },
+], { title: t('Azioni per {nome}', { nome: c.name }) });
+const pinMark = (c) => (c.pinned ? h('span', { class: 'pin-mark', title: t('Fissato in cima'), 'aria-label': t('Fissato in cima') }, icon('pin')) : null);
+
+/** Tutti i personaggi in un elenco: si cercano per nome, classe o scheda, si filtrano per gioco e si ordinano. */
+function openCharacterList(root) {
+  let q = '';
+  let show = 'tutti';
+  const used = store.systems().filter((s) => store.characters().some((c) => c.systemId === s.id));
+  const frame = libraryFrame({
+    title: t('Personaggi'), placeholder: t('Cerca personaggio…'),
+    onQuery: (v) => { q = v; draw(); frame.list.scrollTop = 0; },
+    chips: used.length > 1 ? { items: [['tutti', t('Tutti')], ...used.map((s) => [s.id, t(s.name)])], current: show, onPick: (v) => { show = v; draw(); } } : null,
+    onEnter: () => frame.list.querySelector('a')?.click(), // Invio apre il primo
+  });
+  const row = ({ c, sys, sub }) => {
+    const menu = characterMenu(c, () => { rerender(root); draw(); });
+    menu.firstElementChild.addEventListener('click', () => menu.classList.contains('open') && menu.querySelector('.menu-list').scrollIntoView({ block: 'nearest' })); // le ultime righe
+    const el = h('div', { class: 'char-row' },
+      h('a', { href: `#/c/${c.id}` }, portrait(c, sys),
+        h('span', { class: 'lib-txt' }, h('strong', {}, pinMark(c), markText(c.name, q)),
+          h('small', {}, [sub, show === 'tutti' ? t(sys?.name) : ''].filter(Boolean).join(' · '))),
+        h('small', { class: 'char-when' }, relativeTime(c.updatedAt))),
+      menu);
+    applyAccent(el, c.options?.accent);
+    return el;
+  };
+  const draw = () => {
+    const byName = store.setting('ordine') === 'nome';
+    let all = store.characters(); // fissati in cima, poi i più recenti
+    if (byName) all = all.sort((a, b) => (!!b.pinned - !!a.pinned) || a.name.localeCompare(b.name));
+    const words = q.split(/\s+/).filter(Boolean);
+    const rows = all.filter((c) => show === 'tutti' || c.systemId === show)
+      .map((c) => { const sys = store.system(c.systemId); return { c, sys, sub: subtitle(c, sys) }; })
+      .filter(({ c, sys, sub }) => { const text = normText(`${c.name} ${sub} ${t(sys?.name) || ''}`); return words.every((w) => text.includes(w)); });
+    frame.setCount(rows.length === all.length ? String(all.length) : t('{n} di {tot}', { n: rows.length, tot: all.length }));
+    frame.list.replaceChildren(...(rows.length ? rows.map(row) : [h('div', { class: 'lib-empty' }, h('strong', {}, t('Nessun personaggio trovato')))]));
+    frame.foot.replaceChildren(h('span', { class: 'muted small' }, t('Ordina per')),
+      h('div', { class: 'set-seg', role: 'group', 'aria-label': t('Ordina per') }, [['', t('Più recenti')], ['nome', t('Nome')]].map(([k, label]) => h('button', { type: 'button', 'aria-pressed': String((k === 'nome') === byName), onclick: () => { store.setSetting('ordine', k || undefined); draw(); } }, label))));
+  };
+  draw();
+  modal({ cls: 'lib-modal char-list', wide: true, outside: true, body: frame.body, actions: [{ label: 'ok', value: true, cls: 'primary sys-hidden' }] });
+  if (isPhone()) frame.input.blur(); // la tastiera si apre solo toccando la ricerca
+}
+
 function characterCard(c, root) {
   const sys = store.system(c.systemId);
   const card = h('article', { class: `card card-char${sys?.theme ? ` ${sys.theme}` : ''}` },
     h('a', { href: `#/c/${c.id}`, class: 'card-link' },
       portrait(c, sys),
       h('div', { class: 'card-body' },
-        h('h3', {}, c.pinned ? h('span', { class: 'pin-mark', title: t('Fissato in cima'), 'aria-label': t('Fissato in cima') }, icon('pin')) : null, c.name),
+        h('h3', {}, pinMark(c), c.name),
         h('p', { class: 'card-sub' }, subtitle(c, sys)),
         h('p', { class: 'card-meta' }, h('span', { class: 'chip' }, t(sys?.name) || '?'), h('span', { class: 'muted' }, relativeTime(c.updatedAt))))),
-    menuButton([
-      { label: c.pinned ? t('Togli dalla cima') : t('Fissa in cima'), icon: 'pin', onClick: () => { store.setPinned(c.id, !c.pinned); rerender(root); } },
-      { label: t('Duplica'), icon: 'copy', onClick: () => { store.duplicateCharacter(c.id); rerender(root); } },
-      { label: t('Esporta (.json)'), icon: 'download', onClick: async () => download(`${slugify(c.name)}.json`, await withImages(store.exportCharacter(c.id))) },
-      { label: t('Elimina'), icon: 'trash', danger: true, onClick: async () => {
-        if (await confirmDialog(t('Eliminare il personaggio?'), t('"{nome}" verrà eliminato da questo dispositivo. L\'operazione non si può annullare.', { nome: c.name }), t('Elimina'), true)) {
-          store.deleteCharacter(c.id); rerender(root); toast(t('Personaggio eliminato'));
-        }
-      } },
-    ], { title: t('Azioni per {nome}', { nome: c.name }) }));
+    characterMenu(c, () => rerender(root)));
   applyAccent(card, c.options?.accent);
   return card;
 }
@@ -258,6 +326,7 @@ async function importFile(root) {
     }
     const parts = [];
     if (r.characters) parts.push(t('{n} personaggi', { n: r.characters }));
+    if (r.parties) parts.push(r.parties === 1 ? t('1 gruppo') : t('{n} gruppi', { n: r.parties }));
     toast(parts.length ? t('Importati: {cosa}', { cosa: parts.join(', ') }) : t('Niente di nuovo da importare'), 'ok');
     if (r.warnings.length) {
       await modal({ title: t('Importazione completata con avvisi'), body: h('ul', {}, r.warnings.map((w) => h('li', {}, w))) });

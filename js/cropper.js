@@ -16,11 +16,11 @@ const loadImage = (src) => new Promise((resolve, reject) => {
  * Apre il ritaglio. `src` è un indirizzo d'immagine (anche data: o blob:).
  * Restituisce l'immagine ritagliata come data URL JPEG, oppure null se si annulla.
  */
-export async function cropImage(src, { hint = '' } = {}) {
+export async function cropImage(src, { hint = '', round = true } = {}) {
   const img = await loadImage(src);
   const view = h('div', { class: 'crop-view' });
   const pic = h('img', { src, alt: '', draggable: false });
-  view.append(pic, h('div', { class: 'crop-ring', 'aria-hidden': 'true' }));
+  view.append(pic, round ? h('div', { class: 'crop-ring', 'aria-hidden': 'true' }) : ''); // cerchio: dove l'immagine si vede tonda
 
   // stato: zoom (1 = l'immagine copre tutto il riquadro) e centro dell'inquadratura,
   // in frazioni dell'immagine (0–1)

@@ -3,7 +3,7 @@
 import { h, icon, modal } from './ui.js';
 import { store } from './store.js';
 import { t, lang, setLang, keepLang, LANGS } from './i18n.js';
-import { applyTheme } from './theme.js';
+import { applyTheme, LOOKS, currentLook, saveLook } from './theme.js';
 import { isInstalled, installWay } from './device.js';
 
 /** Un gruppo di pulsanti tra cui sceglierne uno. `choices` = [[valore, contenuto…]]. */
@@ -19,7 +19,7 @@ function choose(cls, label, choices, current, onPick) {
 const thumb = (k) => h('span', { class: `wl-thumb ${k}`, 'aria-hidden': 'true' },
   (k === 'auto' ? ['light', 'dark'] : [k]).map((x) => h('span', { class: x }, h('i'), h('i'), h('i'))));
 
-// miniatura delle due grafiche: riquadri netti con la riga d'inchiostro, oppure tondi
+// miniatura delle grafiche: riquadri netti con la riga d'inchiostro, tondi, oppure solo righe
 const lookThumb = (k) => h('span', { class: `wl-thumb look ${k}`, 'aria-hidden': 'true' }, h('b'), h('b'));
 
 // ---- installazione come app ----
@@ -73,8 +73,8 @@ export async function openWelcome() {
       h('div', { class: 'wl-pick' },
         group(t('Tema'), choose('wl-opts', t('Tema'), [['auto', t('Automatico')], ['light', t('Chiaro')], ['dark', t('Scuro')]].map(([k, l]) => [k, thumb(k), h('span', {}, l)]),
           store.setting('theme') || 'auto', (k) => { store.setSetting('theme', k); applyTheme(); })),
-        group(t('Grafica'), choose('wl-opts', t('Grafica'), [['paper', t('Stampata')], ['classic', t('Moderna')]].map(([k, l]) => [k, lookThumb(k), h('span', {}, l)]),
-          store.setting('look') || 'paper', (k) => { store.setSetting('look', k === 'classic' ? k : undefined); applyTheme(); }))),
+        group(t('Grafica'), choose('wl-opts', t('Grafica'), LOOKS.map(([k, name]) => [k, lookThumb(k), h('span', {}, t(name))]),
+          currentLook(), saveLook))),
       // l'app installata a volte ha un archivio diverso dal browser (iPhone, Mac): meglio dirlo a tutti
       h('p', { class: 'wl-note' }, h('strong', {}, t('I personaggi si salvano solo in questo browser.')), ' ',
         t('Se cambi browser o dispositivo, o passi all\'app installata, potresti non ritrovarli: portali con Esporta e Importa, nelle impostazioni.')),

@@ -71,19 +71,24 @@ doesn't ask you to create an account. It works offline too.
   straight to the dice to roll.
 - **Formulas**: write `1d8 + @for_mod` in the damage field and the value stays up to date.
   There's a guide in the settings.
-- **Quick to use**: search the sheet by name and lock it to avoid accidental edits.
+- **Quick to use**: search the sheet by name.
 - **Levels**: level up or down with a summary of what changes. Multiclassing is supported too.
 - **Game notes**: notes, session journal, images, tables and audio files.
 - **Manuals and PDFs**: upload rulebooks, house rules or maps and read them at the table.
+- **Parties, for game masters**: create a party for each campaign, load your players'
+  character files together and compare defenses, passive senses, saving throws and
+  languages on one page. Sheets open read-only. Keep private notes on each character and
+  run encounters with initiative order, turns and hit points.
 - **Personal lists**: your own spells and conditions, available to every character.
 - **Floating window** (computer, Chrome or Edge): a compact sheet that stays on top of
   other windows, handy next to an online map. PDFs can be opened this way too.
 - **Make it yours**: a portrait, a color and a background (even your own image) for each
   character.
-- **The way you like it**: light or dark theme, English or Italian, and two looks:
-  *Printed*, like a paper sheet, and *Modern*, with rounded corners and neutral grays.
+- **The way you like it**: light or dark theme, English or Italian, and three looks:
+  *Printed*, like a paper sheet, *Modern*, with rounded corners and neutral grays, and
+  *Minimal*, light and clean for phones and older devices.
 - **Backup**: export and import characters as a file (one at a time or all together),
-  send them to another device, or print them to PDF.
+  move them to another device, or print them to PDF.
 
 After the first visit it works offline. Updates arrive automatically the next time
 you open it with an internet connection.
@@ -136,8 +141,16 @@ Privacy: no accounts, cookies, analytics or tracking; data stays in the browser 
 uses the app. The site is hosted on GitHub Pages, which logs visitors' IP addresses under its
 own privacy statement. The same notes are in the app: home settings → Legal notes and privacy.
 
-The app contains no text from the rulebooks: spells are added by hand or from your own
+The app doesn't copy text from the rulebooks: conditions are rewritten summaries and spells are added by hand or from your own
 file. Dungeons & Dragons is a trademark of Wizards of the Coast; Cyberpunk RED is a
 trademark of R. Talsorian Games. This project is not affiliated with or endorsed by them.
+
+Notices required by the publishers:
+
+> RPG Sheets is unofficial content provided under the Homebrew Content Policy of R. Talsorian Games and is not approved or endorsed by RTG. This content references materials that are the property of R. Talsorian Games and its licensees.
+>
+> This work includes material taken from the System Reference Document 5.1 (“SRD 5.1”) by Wizards of the Coast LLC and available at <https://dnd.wizards.com/resources/systems-reference-document>. The SRD 5.1 is licensed under the Creative Commons Attribution 4.0 International License available at <https://creativecommons.org/licenses/by/4.0/legalcode>.
+>
+> This work includes material from the System Reference Document 5.2.1 (“SRD 5.2.1”) by Wizards of the Coast LLC, available at <https://www.dndbeyond.com/srd>. The SRD 5.2.1 is licensed under the Creative Commons Attribution 4.0 International License, available at <https://creativecommons.org/licenses/by/4.0/legalcode>.
 
 License: [MIT](LICENSE).

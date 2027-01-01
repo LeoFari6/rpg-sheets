@@ -3,7 +3,9 @@
 // traduzione nel dizionario (i18n-en.js), se manca resta l'italiano.
 // I dati salvati (es. il nome della classe) restano sempre in italiano, così le formule
 // funzionano in entrambe le lingue: si traducono solo quando si mostrano.
-import { EN } from './i18n-en.js';
+
+// traduzioni inglesi: si scaricano solo quando servono (vedi loadLang)
+let EN = {};
 
 const KEY = 'gdr-schede/lang';
 export const LANGS = { it: 'Italiano', en: 'English' };
@@ -29,7 +31,12 @@ const localeOf = (l) => (l === 'en' ? 'en-GB' : 'it-IT');
 export let lang = initialLang();
 export let locale = localeOf(lang);
 
-/** Cambia lingua e avvisa l'app, che ridisegna la pagina senza ricaricarla (vedi app.js). */
+/** Scarica i testi di una lingua. Va aspettata prima di mostrare la pagina o di chiamare setLang. */
+export async function loadLang(l = lang) {
+  if (l === 'en') ({ EN } = await import('./i18n-en.js'));
+}
+
+/** Cambia lingua (già caricata con loadLang) e avvisa l'app, che ridisegna la pagina senza ricaricarla (vedi app.js). */
 export function setLang(next) {
   if (!(next in LANGS) || next === lang) return;
   try { localStorage.setItem(KEY, next); } catch { /* resta per questa sessione */ }

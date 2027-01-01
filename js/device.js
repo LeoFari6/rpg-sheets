@@ -1,6 +1,11 @@
 // Funzioni del dispositivo: archivio persistente, schermo sempre acceso e condivisione di file.
 // Tutto locale: nessuna richiesta in rete.
 
+/** Chiede al service worker di tenere offline una parte che non sta nella cache iniziale: 'en' (testi inglesi) o 'pdf' (lettore). */
+export function keepOffline(part) {
+  if ('serviceWorker' in navigator) navigator.serviceWorker.ready.then((r) => r.active?.postMessage(part));
+}
+
 // ---- archivio persistente ------------------------------------------------------
 // Chiede al browser di non cancellare da solo i dati dell'app (spazio pieno, sito non aperto
 // da tempo). Si chiede una volta sola, quando c'è almeno un personaggio da proteggere.

@@ -1,11 +1,13 @@
 // PDF caricati dal giocatore (manuali, regole della casa, mappe…), da sfogliare dalla home.
 // Il file sta nell'IndexedDB del browser, in un archivio tutto suo: la pulizia delle
 // immagini dei personaggi non lo tocca. Per leggerli si usa PDF.js (cartella vendor/pdfjs).
-import { t } from './i18n.js';
+import { t, locale } from './i18n.js';
+import { keepOffline } from './device.js';
+import { ZIPPED } from './pdf-compress.js';
 
 const DB = 'gdr-schede-pdf';
 const FILES = 'file'; // id → Blob
-const META = 'info'; // id → { id, name, size, pages, page, added, opened, thumb }
+const META = 'info'; // id → { id, name, size, pages, page, added, opened, thumb, zip: già compresso }
 let dbPromise;
 function db() {
   dbPromise ||= new Promise((resolve, reject) => {
@@ -28,19 +30,23 @@ async function run(stores, mode, fn) {
   });
 }
 
-// ---- PDF.js (si carica solo quando serve) -------------------------------------------
+// ---- PDF.js (si scarica al primo PDF, poi resta anche offline) -------------------------------------------
 let lib;
 export async function pdfjs() {
   if (!lib) {
-    lib = await import('../vendor/pdfjs/pdf.min.mjs');
+    try { lib = await import('../vendor/pdfjs/pdf.min.mjs'); } catch { throw new Error(t('Il lettore PDF non è ancora scaricato: serve internet la prima volta.')); }
     lib.GlobalWorkerOptions.workerSrc = new URL('../vendor/pdfjs/pdf.worker.min.mjs', import.meta.url).href;
+    keepOffline('pdf');
   }
   return lib;
 }
+/** Un worker di PDF.js da riusare per molti documenti piccoli (poi: destroy()). */
+export const pdfWorker = async () => new (await pdfjs()).PDFWorker();
 /** Apre un PDF (Blob) con PDF.js: restituisce il documento. */
-export async function openDocument(blob) {
+export async function openDocument(blob, worker) {
   const { getDocument } = await pdfjs();
   return getDocument({
+    ...(worker ? { worker } : {}),
     data: new Uint8Array(await blob.arrayBuffer()),
     wasmUrl: new URL('../vendor/pdfjs/wasm/', import.meta.url).href, // immagini delle scansioni (JBIG2, JPEG 2000)
     isEvalSupported: false,
@@ -51,7 +57,7 @@ export async function openDocument(blob) {
 export const closeDocument = (doc) => doc?.loadingTask?.destroy().catch(() => {});
 
 // ---- anteprima: la prima pagina, piccola, salvata come immagine nelle informazioni ----
-const THUMB_W = 160; // px: nitida anche su schermi ad alta densità, pochi KB
+export const THUMB_W = 400; // px: nitida anche come copertina nella home, poche decine di KB
 async function makeThumb(doc) {
   const page = await doc.getPage(1);
   const base = page.getViewport({ scale: 1 });
@@ -73,11 +79,12 @@ export function ensureThumb(id) {
   const job = queue.then(async () => {
     const cur = await getPdf(id);
     if (!cur) return false;
-    if (cur.thumb !== undefined) return cur.thumb;
-    let doc, thumb = false;
+    if (cur.thumb !== undefined && cur.thumbW >= THUMB_W) return cur.thumb; // (le anteprime più vecchie erano piccole: si rifanno)
+    try { await pdfjs(); } catch { return cur.thumb ?? false; } // lettore non scaricato: si riprova un'altra volta
+    let doc, thumb = cur.thumb ?? false;
     try { doc = await openDocument(await getPdfFile(id)); thumb = await makeThumb(doc); } catch { /* resta l'icona */ }
     closeDocument(doc);
-    await updatePdf(id, { thumb });
+    await updatePdf(id, { thumb, thumbW: THUMB_W });
     return thumb;
   });
   queue = job.catch(() => {});
@@ -98,14 +105,15 @@ export const getPdfFile = (id) => run(FILES, 'readonly', (tx) => tx.objectStore(
 
 /** Salva un file PDF scelto dal giocatore: restituisce le sue informazioni. */
 export async function addPdf(file) {
-  const head = new Uint8Array(await file.slice(0, 5).arrayBuffer());
-  if (String.fromCharCode(...head) !== '%PDF-') throw new Error(t('Questo file non è un PDF.'));
+  const head = String.fromCharCode(...new Uint8Array(await file.slice(0, 64).arrayBuffer()));
+  if (!head.startsWith('%PDF-')) throw new Error(t('Questo file non è un PDF.'));
   let pages = 0, thumb = false;
   let doc;
+  await pdfjs(); // se il lettore manca, l'errore è il suo
   try { doc = await openDocument(file); pages = doc.numPages; } catch { closeDocument(doc); throw new Error(t('Il PDF non si apre: forse è danneggiato o protetto da password.')); }
   thumb = await makeThumb(doc).catch(() => false);
   closeDocument(doc);
-  const info = { id: newId(), name: cleanName(file.name), size: file.size, pages, page: 1, added: Date.now(), thumb };
+  const info = { id: newId(), name: cleanName(file.name), size: file.size, pages, page: 1, added: Date.now(), thumb, thumbW: THUMB_W, ...(head.includes(ZIPPED) ? { zip: true } : {}) };
   navigator.storage?.persist?.().catch(() => {}); // chiede al browser di non cancellare i file da solo
   await run([FILES, META], 'readwrite', (tx) => { tx.objectStore(FILES).put(file, info.id); tx.objectStore(META).put(info, info.id); });
   return info;
@@ -116,6 +124,29 @@ export async function updatePdf(id, patch) {
   if (!cur) return;
   await run(META, 'readwrite', (tx) => tx.objectStore(META).put({ ...cur, ...patch }, id));
 }
+/** Sostituisce il file di un PDF con una sua versione compressa, dopo aver controllato che si apra e abbia le stesse pagine. */
+export async function replacePdf(id, blob) {
+  await run([FILES, META], 'readwrite', async (tx) => {
+    const req = tx.objectStore(META).get(id);
+    req.onsuccess = () => { if (req.result) { tx.objectStore(FILES).put(blob, id); tx.objectStore(META).put({ ...req.result, size: blob.size, zip: true }, id); } };
+  });
+}
+/** Il PDF compresso è sano? Stesse pagine, e prima, metà e ultima si disegnano. */
+export async function checkPdf(blob, pages) {
+  let doc;
+  try {
+    doc = await openDocument(blob);
+    if (doc.numPages !== pages) return false;
+    for (const n of new Set([1, Math.ceil(pages / 2), pages])) {
+      const page = await doc.getPage(n);
+      const vp = page.getViewport({ scale: 200 / page.getViewport({ scale: 1 }).width });
+      const cv = document.createElement('canvas');
+      cv.width = 200; cv.height = Math.min(600, Math.ceil(vp.height));
+      await page.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+    }
+    return true;
+  } catch { return false; } finally { closeDocument(doc); }
+}
 export const deletePdf = (id) => run([FILES, META], 'readwrite', (tx) => { tx.objectStore(FILES).delete(id); tx.objectStore(META).delete(id); });
 
 /** Toglie tutti i PDF da questo browser. */
@@ -124,7 +155,7 @@ export const clearPdfs = () => run([FILES, META], 'readwrite', (tx) => { tx.obje
 /** "3,2 MB", "1,5 GB", "12 KB" (0 → "0 KB") */
 export function fmtSize(bytes) {
   if (!bytes || bytes <= 0) return '0 KB';
-  const num = (n) => n.toLocaleString(undefined, { maximumFractionDigits: 1 });
+  const num = (n) => n.toLocaleString(locale, { maximumFractionDigits: 1 });
   if (bytes >= 1073741824) return `${num(bytes / 1073741824)} GB`;
   if (bytes >= 1048576) return `${num(bytes / 1048576)} MB`;
   return `${Math.max(1, Math.round(bytes / 1024))} KB`;

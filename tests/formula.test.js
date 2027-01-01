@@ -1231,3 +1231,24 @@ test('promemoria del backup: solo dopo 15 giorni e se qualcosa è cambiato', asy
   assert.equal(backupDue({ items: [{ ...old, updatedAt: 50 * D }], last: 60 * D, now }), null); // niente di nuovo
   assert.equal(backupDue({ items: [old], last: 60 * D, seen: 90 * D, now }), null); // già visto
 });
+
+test('compressione PDF: cambia solo le immagini, testo e indice restano leggibili', async () => {
+  const { compressPdf } = await import('../js/pdf-compress.js');
+  const enc = (s) => Uint8Array.from(s, (c) => c.charCodeAt(0));
+  // JPEG finto: basta l'intestazione con le misure (100×80, 3 colori) e dati di riempimento
+  const jpg = `\xff\xd8\xff\xc0\x00\x11\x08\x00\x50\x00\x64\x03${'\x00'.repeat(9)}\xff\xda${'x'.repeat(20000)}`;
+  const objs = ['<</Type/Catalog/Pages 2 0 R>>', '<</Type/Pages/Count 0/Kids[]>>',
+    `<</Type/XObject/Subtype/Image/Width 100/Height 80/BitsPerComponent 8/ColorSpace/DeviceRGB/Filter/DCTDecode/Length ${jpg.length}>>\nstream\n${jpg}\nendstream`,
+    '<</Length 9>>\nstream\n(drago) Tj\nendstream'];
+  let pdf = '%PDF-1.4\n'; let x = '0000000000 65535 f \n';
+  objs.forEach((o, i) => { x += `${String(pdf.length).padStart(10, '0')} 00000 n \n`; pdf += `${i + 1} 0 obj\n${o}\nendobj\n`; });
+  pdf += `xref\n0 5\n${x}trailer\n<</Size 5/Root 1 0 R>>\nstartxref\n${pdf.length}\n%%EOF`;
+  const draw = async () => ({ from: { w: 100, h: 80 }, w: 50, h: 40, data: enc('piccola') });
+  const r = await compressPdf(enc(pdf), { draw });
+  const out = new Uint8Array(await r.blob.arrayBuffer());
+  const txt = String.fromCharCode(...out);
+  assert.equal(r.changed, 1);
+  assert.ok(out.length < 1000 && txt.includes('piccola') && txt.includes('/Width 50/Height 40') && txt.includes('(drago) Tj'));
+  assert.equal((await compressPdf(out, { draw })).images, 1); // il file nuovo si rilegge
+  await assert.rejects(compressPdf(enc(pdf.replace('/Root 1 0 R', '/Root 1 0 R/Encrypt 4 0 R')), { draw }), { code: 'locked' });
+});

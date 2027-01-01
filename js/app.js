@@ -7,8 +7,8 @@ import { openWelcome } from './welcome.js';
 import { renderCharacter, closePip } from './views/sheet.js';
 import { renderPdf } from './views/pdf.js';
 import { renderParty, renderPartyMember } from './views/party.js';
-import { t, lang } from './i18n.js';
-import { keepAwake, keepData } from './device.js';
+import { t, lang, loadLang } from './i18n.js';
+import { keepAwake, keepData, keepOffline } from './device.js';
 import { cleanUnusedFiles } from './images.js';
 import { gatherActive } from './effects.js';
 
@@ -66,8 +66,10 @@ document.addEventListener('gdr-lang', () => {
   document.documentElement.lang = lang;
   route();
   window.scrollTo(0, y);
+  if (lang === 'en') keepOffline('en');
 });
-route();
+// senza i testi inglesi (mai scaricati e niente internet) si parte comunque, in italiano
+loadLang().catch(() => {}).then(route);
 
 // pulizia dei file non più usati, a pagina già pronta. Solo se ci sono personaggi:
 // se l'archivio dei personaggi non si fosse caricato, non si tocca niente.
@@ -75,6 +77,8 @@ if (store.characters().length && 'indexedDB' in window) {
   const clean = () => cleanUnusedFiles(store.fileOwners()).catch(() => { /* si riprova al prossimo avvio */ });
   if ('requestIdleCallback' in window) requestIdleCallback(clean, { timeout: 5000 }); else setTimeout(clean, 3000);
 }
+
+if (lang === 'en') keepOffline('en');
 
 // Service worker: uso offline e installazione come app (non attivo su file://)
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {

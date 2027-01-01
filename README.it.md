@@ -75,7 +75,8 @@ I dadi si tirano veri: l'app tiene la scheda in ordine e sempre a portata di man
 - **Livelli**: sali o scendi di livello con un riepilogo di cosa cambia. Supporta anche
   il multiclasse.
 - **Note di gioco**: appunti, diario delle sessioni, immagini, tabelle e file audio.
-- **Manuali e PDF**: carica manuali, regole della casa o mappe e sfogliali al tavolo.
+- **Manuali e PDF**: carica manuali, regole della casa o mappe e sfogliali al tavolo. Su schermi larghi si leggono
+  due pagine alla volta, come un libro. Una barra laterale mostra le pagine in piccolo, e i PDF pesanti si possono comprimere.
 - **Gruppi, per chi conduce**: crea un gruppo per ogni campagna, carica insieme i file dei
   personaggi dei giocatori e confronta difese, percezioni, tiri salvezza e lingue in una
   pagina. Le schede si aprono in sola lettura. Puoi tenere note private su ogni personaggio
@@ -91,7 +92,8 @@ I dadi si tirano veri: l'app tiene la scheda in ordine e sempre a portata di man
 - **Backup**: esporta e importa i personaggi in un file (uno alla volta o tutti
   insieme), spostali su un altro dispositivo, oppure stampali in PDF.
 
-Dopo la prima apertura funziona anche offline. Gli aggiornamenti arrivano da soli
+Dopo la prima apertura funziona anche offline (il lettore PDF e l'inglese si
+scaricano la prima volta che li usi). Gli aggiornamenti arrivano da soli
 la volta successiva che la apri con internet.
 
 ## Installala come un'app

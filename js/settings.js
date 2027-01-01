@@ -2,7 +2,7 @@
 // nella scheda (generali + del personaggio) e alla creazione di un personaggio D&D.
 import { h, icon, modal, confirmDialog, pickFile, toast } from './ui.js';
 import { store } from './store.js';
-import { t, lang, setLang, LANGS } from './i18n.js';
+import { t, lang, setLang, loadLang, LANGS } from './i18n.js';
 import { allFields, hasWeight, weightEnabled, NO_AUTO, autoBlocked } from './engine.js';
 import { applyTheme, pickAccent, ACCENTS, applyAccent, LOOKS, currentLook, saveLook } from './theme.js';
 import { keepAwake, awakeSupported, isPhone } from './device.js';
@@ -42,14 +42,22 @@ const segRow = ({ ico, title, text, choices, current, onPick, app = false }) => 
 export const generalDraft = () => ({ lang, theme: store.setting('theme') || 'auto', look: currentLook(), awake: !!store.setting('awake') });
 
 
+/** Testi non scaricati (es. senza internet): si resta nella lingua di prima. */
+export const langError = () => toast(t('Lingua non scaricata: serve internet la prima volta.'), 'error', 5000);
+
 /** Righe delle impostazioni generali: modificano la bozza `draft`. */
 export function generalRows(draft) {
   return [
     segRow({
       ico: 'globe', title: t('Lingua'), text: t('Per tutta l\'app, su questo dispositivo.'),
       choices: Object.entries(LANGS), current: draft.lang, app: true,
-      // subito: si chiude la finestra (che salva tutto il resto), la pagina si ridisegna tradotta e le impostazioni si riaprono, tutto in un colpo
-      onPick: (k, el) => { if (k === lang) return; draft.lang = k; el.closest('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true })); },
+      // subito, appena pronti i testi: si chiude la finestra (che salva tutto il resto), la pagina si ridisegna tradotta e le impostazioni si riaprono, tutto in un colpo
+      onPick: (k, el) => {
+        draft.lang = k;
+        if (k === lang) return;
+        loadLang(k).then(() => { if (draft.lang === k) el.closest('dialog[open]')?.dispatchEvent(new Event('cancel', { cancelable: true })); })
+          .catch(() => { draft.lang = lang; langError(); });
+      },
     }),
     segRow({
       ico: 'moon', title: t('Tema'),

@@ -14,9 +14,9 @@ import { openGeneralSettings, reopenSettings, askCharacterOptions, nameTitle } f
 import { backupDue } from '../backup.js';
 import { libraryFrame, markText, normText } from '../library.js';
 import { isPhone } from '../device.js';
-import { listPdfs, addPdf, updatePdf, deletePdf } from '../pdfs.js';
+import { listPdfs, addPdf, updatePdf, deletePdf, getPdfFile } from '../pdfs.js';
 import { partySection } from './party.js';
-import { pdfHref, pdfRowContent, floatPdfButton } from './pdf.js';
+import { pdfHref, pdfCoverContent, compressDialog, offerCompress, floatPdfButton } from './pdf.js';
 
 async function exportBackup() {
   download(`rpg-sheets-backup-${new Date().toISOString().slice(0, 10)}.json`, await withImages(store.exportAll()));
@@ -75,25 +75,27 @@ export function renderHome(root) {
       h('div', { class: 'home-sec-head' }, h('h2', {}, t('Schede'))),
       h('div', { class: 'picks' }, builtins.map((s) => pickCard(s)))),
 
-    partySection(),
-    pdfSection(root)));
+    pdfSection(root),
+    partySection()));
   reopenSettings(openSettings); // dopo un cambio di lingua
 }
 
 // ---- PDF: manuali, regole della casa, mappe… da sfogliare (lettore in views/pdf.js) ----
 function pdfSection(root) {
-  const list = h('div', { class: 'pdf-list' });
+  const list = h('div', { class: 'shelf' });
   const count = h('span', { class: 'count' });
   const intro = h('p', { class: 'muted intro' }, t('Carica manuali, regole della casa o mappe in PDF per sfogliarli al tavolo. Restano salvati in questo browser.'));
   const upload = async () => {
     const file = await pickFile('application/pdf,.pdf');
     if (!file) return;
     toast(t('Carico «{nome}»…', { nome: file.name }));
-    try { await addPdf(file); toast(t('PDF caricato'), 'ok'); } catch (e) { toast(e.message, 'error', 6000); }
+    let p;
+    try { p = await addPdf(file); toast(t('PDF caricato'), 'ok'); } catch (e) { toast(e.message, 'error', 6000); }
     draw();
+    if (p) { await offerCompress(p); draw(); }
   };
-  const row = (p) => h('article', { class: 'pdf-row' },
-    h('a', { href: pdfHref(p.id), class: 'pdf-link' }, ...pdfRowContent(p)),
+  const book = (p) => h('article', { class: 'book' },
+    h('a', { href: pdfHref(p.id), class: 'book-link' }, ...pdfCoverContent(p)),
     floatPdfButton(p),
     menuButton([
       { label: t('Rinomina'), icon: 'edit', onClick: async () => {
@@ -102,6 +104,12 @@ function pdfSection(root) {
           actions: [{ label: t('Annulla'), value: null }, { label: t('Salva'), value: 'save', cls: 'primary' }] });
         if (r === 'save' && input.value.trim()) { await updatePdf(p.id, { name: input.value.trim().slice(0, 80) }); draw(); }
       } },
+      { label: t('Scarica'), icon: 'download', onClick: async () => {
+        const file = await getPdfFile(p.id).catch(() => null);
+        if (file) download(`${p.name.replace(/[\\/:*?"<>|]+/g, ' ').trim() || 'PDF'}.pdf`, file, 'application/pdf');
+        else toast(t('Il file del PDF non c\'è più in questo browser.'), 'error', 5000);
+      } },
+      p.zip ? null : { label: t('Comprimi'), icon: 'compress', onClick: () => compressDialog(p, draw) }, // una volta sola: rifarlo toglierebbe solo qualità
       { label: t('Elimina'), icon: 'trash', danger: true, onClick: async () => {
         if (!(await confirmDialog(t('Eliminare il PDF?'), t('"{nome}" verrà tolto da questo browser.', { nome: p.name }), t('Elimina'), true))) return;
         await deletePdf(p.id); draw();
@@ -113,13 +121,15 @@ function pdfSection(root) {
     count.textContent = items.length || '';
     intro.hidden = !!items.length;
     list.replaceChildren(
-      ...items.map(row),
-      h('button', { type: 'button', class: 'pdf-add', onclick: upload }, icon('upload'), h('span', {}, t('Carica PDF'))));
+      ...items.map(book),
+      h('button', { type: 'button', class: items.length ? 'book-add' : 'pdf-add', onclick: upload }, icon('upload'), h('span', {}, t('Carica PDF'))));
+    list.classList.toggle('no-pdf', !items.length);
   };
-  draw();
-  return h('section', { class: 'home-sec' },
+  const sec = h('section', { class: 'home-sec' },
     h('div', { class: 'home-sec-head' }, h('h2', {}, t('Manuali e PDF')), count),
     intro, list);
+  draw();
+  return sec;
 }
 
 // Scheda inclusa da scegliere: un tocco crea un nuovo personaggio con quella scheda.

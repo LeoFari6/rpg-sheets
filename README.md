@@ -74,7 +74,8 @@ doesn't ask you to create an account. It works offline too.
 - **Quick to use**: search the sheet by name.
 - **Levels**: level up or down with a summary of what changes. Multiclassing is supported too.
 - **Game notes**: notes, session journal, images, tables and audio files.
-- **Manuals and PDFs**: upload rulebooks, house rules or maps and read them at the table.
+- **Manuals and PDFs**: upload rulebooks, house rules or maps and read them at the table. On wide
+  screens you can read two pages at a time, like a book. A sidebar shows small page previews, and heavy files can be compressed.
 - **Parties, for game masters**: create a party for each campaign, load your players'
   character files together and compare defenses, passive senses, saving throws and
   languages on one page. Sheets open read-only. Keep private notes on each character and
@@ -90,7 +91,8 @@ doesn't ask you to create an account. It works offline too.
 - **Backup**: export and import characters as a file (one at a time or all together),
   move them to another device, or print them to PDF.
 
-After the first visit it works offline. Updates arrive automatically the next time
+After the first visit it works offline (the PDF reader and English texts are
+downloaded the first time you use them). Updates arrive automatically the next time
 you open it with an internet connection.
 
 ## Install it as an app

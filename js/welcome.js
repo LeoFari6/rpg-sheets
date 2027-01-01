@@ -2,8 +2,9 @@
 // (le stesse scelte restano nelle impostazioni).
 import { h, icon, modal } from './ui.js';
 import { store } from './store.js';
-import { t, lang, setLang, keepLang, LANGS } from './i18n.js';
+import { t, lang, setLang, loadLang, keepLang, LANGS } from './i18n.js';
 import { applyTheme, LOOKS, currentLook, saveLook } from './theme.js';
+import { langError } from './settings.js';
 import { isInstalled, installWay } from './device.js';
 
 /** Un gruppo di pulsanti tra cui sceglierne uno. `choices` = [[valore, contenuto…]]. */
@@ -68,7 +69,7 @@ export async function openWelcome() {
         h('img', { src: 'icons/logo.png', alt: '' }),
         h('h2', { tabindex: '-1', autofocus: true }, t('RPG Sheets')),
         // cambiando lingua la pagina si ridisegna e l'introduzione si riapre tradotta
-        choose('set-seg app', 'Lingua / Language', Object.entries(LANGS), lang, (k) => { store.flush(); setLang(k); })),
+        choose('set-seg app', 'Lingua / Language', Object.entries(LANGS), lang, (k) => { loadLang(k).then(() => { store.flush(); setLang(k); }).catch(langError); })),
       h('p', { class: 'wl-lead' }, t('Schede per D&D e Cyberpunk RED, da usare al tavolo. Senza account, anche offline.')),
       h('div', { class: 'wl-pick' },
         group(t('Tema'), choose('wl-opts', t('Tema'), [['auto', t('Automatico')], ['light', t('Chiaro')], ['dark', t('Scuro')]].map(([k, l]) => [k, thumb(k), h('span', {}, l)]),

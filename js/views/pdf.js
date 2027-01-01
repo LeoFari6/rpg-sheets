@@ -9,10 +9,12 @@
 import { h, icon, modal, toast, pickFile, copyStyles, setUiDoc, calmSpaceOn } from '../ui.js';
 import { pipSupported } from '../device.js';
 import { t } from '../i18n.js';
-import { getPdf, getPdfFile, updatePdf, openDocument, closeDocument, listPdfs, addPdf, fmtSize, ensureThumb, pdfjs } from '../pdfs.js';
+import { getPdf, getPdfFile, updatePdf, openDocument, closeDocument, listPdfs, addPdf, fmtSize, ensureThumb, pdfjs, THUMB_W, replacePdf, checkPdf } from '../pdfs.js';
 
 const ZOOM_MIN = 0.25; // sotto il 100% la pagina intera sta nello schermo anche se è lunga
 const ZOOM_MAX = 5;
+const SPREAD_MIN = 700; // px: sotto questa larghezza due pagine affiancate non si leggono
+const SIDE_OVER = 460; // px: se il lettore è più stretto, la barra delle pagine sta sopra il foglio e si chiude scegliendo
 const ZOOM_TAP = 2; // doppio tocco: quanto ingrandisce
 const MAX_WIDTH = 920; // su schermi larghi la pagina non diventa enorme
 
@@ -37,14 +39,14 @@ const fold = (s) => Array.from(s, (ch) => (ch.normalize('NFD').replace(/\p{M}/gu
 /** Indirizzo del lettore; "back" è la pagina a cui tornare (es. "c/<id>" per una scheda). */
 export const pdfHref = (id, back) => `#/pdf/${encodeURIComponent(id)}${back ? `/${back}` : ''}`;
 
-/** Riga di un PDF negli elenchi: anteprima della prima pagina (o icona), nome, pagine, peso, pagina a cui si è arrivati. */
+// copertina: la prima pagina, o un'icona
 const thumbImg = (src) => h('img', { class: 'pdf-thumb', src, alt: '', loading: 'lazy', decoding: 'async' });
 function pdfThumb(p) {
-  const box = h('span', { class: 'pdf-ico', 'aria-hidden': 'true' }, p.thumb ? thumbImg(p.thumb) : icon('file'));
+  const box = h('span', { class: 'book-cover', 'aria-hidden': 'true' }, p.thumb ? thumbImg(p.thumb) : icon('file'));
   if (p.thumb) box.classList.add('has-thumb');
-  else if (p.thumb === undefined) {
+  if (p.thumb === undefined || !(p.thumbW >= THUMB_W)) {
     ensureThumb(p.id).then((src) => {
-      if (!src) return;
+      if (!src || src === p.thumb) return;
       p.thumb = src;
       box.classList.add('has-thumb');
       box.replaceChildren(thumbImg(src));
@@ -52,16 +54,19 @@ function pdfThumb(p) {
   }
   return box;
 }
-export const pdfRowContent = (p) => [
-  pdfThumb(p),
-  h('span', { class: 'pdf-txt' },
-    h('strong', {}, p.name),
-    h('small', {}, [
-      p.pages === 1 ? t('1 pagina') : t('{n} pagine', { n: p.pages || '?' }),
-      fmtSize(p.size || 0),
-      p.page > 1 ? t('sei a pagina {n}', { n: p.page }) : null,
-    ].filter(Boolean).join(' · '))),
-];
+/** Un PDF nello scaffale (nella home e dentro la scheda): la copertina intera, con la barra di dove si è arrivati, e il nome. */
+export const pdfCoverContent = (p) => {
+  const cover = pdfThumb(p);
+  const at = p.pages > 1 && p.page > 1 ? Math.min(p.page, p.pages) : 0;
+  return [
+    h('span', { class: 'book-stand' }, h('span', { class: 'book-box' }, cover,
+      at ? h('span', { class: 'book-at', style: `--at: ${Math.round((at / p.pages) * 100)}%` }) : null)),
+    h('span', { class: 'book-txt' },
+      h('strong', { title: p.name }, p.name),
+      h('small', {}, at ? t('pagina {n} di {tot}', { n: at, tot: p.pages }) : p.pages === 1 ? t('1 pagina') : t('{n} pagine', { n: p.pages || '?' })),
+      h('small', {}, fmtSize(p.size || 0))),
+  ];
+};
 
 // Finestra mobile per un PDF (Document Picture-in-Picture), con gli stili e il tema della pagina.
 // Va chiesta subito dopo il clic (il browser la apre solo in risposta a un gesto); null se non si apre.
@@ -105,9 +110,8 @@ export async function renderPdf(root, id, back = '', floatWin = null) {
   let doc = null;
   let page = Math.max(1, info.page || 1);
   let zoom = 1;
-  let task = null; // disegno in corso (si annulla se si cambia pagina)
-  let vpNow = null; // misure della pagina disegnata (per i riquadri della ricerca)
-  let fitPage = false; // "pagina intera": lo zoom segue l'altezza dello schermo
+  let spread = !!info.spread; // due pagine affiancate (ogni PDF ricorda la sua scelta)
+  let fitPage = spread; // "pagina intera": lo zoom segue l'altezza dello schermo
 
   // stage = riquadro che scorre (in su, in giù e di lato); leaf = il foglio, grande quanto dice lo zoom
   const leaf = h('div', { class: 'pdfv-sheet' });
@@ -118,8 +122,8 @@ export async function renderPdf(root, id, back = '', floatWin = null) {
   const slider = h('input', { type: 'range', class: 'pdfv-slider', min: 1, max: 1, value: 1, 'aria-label': t('Pagina'),
     oninput: (e) => { label.textContent = `${e.target.value} / ${doc?.numPages || '?'}`; fillSlider(); },
     onchange: (e) => go(Number(e.target.value)) });
-  const prev = h('button', { type: 'button', class: 'btn ghost sq pdfv-nav', title: t('Pagina precedente'), 'aria-label': t('Pagina precedente'), onclick: () => go(page - 1) }, icon('back'));
-  const next = h('button', { type: 'button', class: 'btn ghost sq pdfv-nav', title: t('Pagina successiva'), 'aria-label': t('Pagina successiva'), onclick: () => go(page + 1) }, icon('fwd'));
+  const prev = h('button', { type: 'button', class: 'btn ghost sq pdfv-nav', title: t('Pagina precedente'), 'aria-label': t('Pagina precedente'), onclick: () => prevPage() }, icon('back'));
+  const next = h('button', { type: 'button', class: 'btn ghost sq pdfv-nav', title: t('Pagina successiva'), 'aria-label': t('Pagina successiva'), onclick: () => nextPage() }, icon('fwd'));
   const zoomBtn = (dir) => h('button', { type: 'button', class: 'btn ghost sq', title: dir > 0 ? t('Ingrandisci') : t('Rimpicciolisci'), 'aria-label': dir > 0 ? t('Ingrandisci') : t('Rimpicciolisci'),
     onclick: () => setZoom(zoom * (dir > 0 ? 1.25 : 0.8)) }, icon(dir > 0 ? 'zoomin' : 'zoomout'));
   const zoomOut = zoomBtn(-1);
@@ -129,6 +133,72 @@ export async function renderPdf(root, id, back = '', floatWin = null) {
   // la parte già letta del cursore è colorata
   const fillSlider = () => slider.style.setProperty('--done', `${slider.max > 1 ? ((slider.value - 1) / (slider.max - 1)) * 100 : 100}%`);
 
+  let pipWin = null; // finestra mobile in cui sta il lettore, se c'è
+
+  // ---- barra laterale con le pagine in piccolo ----
+  // Le miniature sono tutte alte uguali, così si sa subito quali si vedono: si disegnano solo quelle,
+  // una alla volta, e le più lontane si buttano (un manuale può avere centinaia di pagine).
+  const side = h('aside', { class: 'pdfv-side-list', hidden: true, 'aria-label': t('Pagine') });
+  let thumbs = []; // { btn, cv } per pagina
+  let sideBusy = false;
+  let sideTimer = 0;
+  const buildSide = async () => {
+    const v = (await doc.getPage(1)).getViewport({ scale: 1 });
+    side.style.setProperty('--ratio', `${v.width} / ${Math.min(v.height, v.width * 2)}`);
+    thumbs = Array.from({ length: doc.numPages }, (_, i) => ({ cv: null, btn: h('button', { type: 'button', class: 'pdfv-thumb', 'aria-label': t('Pagina {n}', { n: i + 1 }),
+      onclick: () => { go(i + 1); if (shell.classList.contains('side-over')) toggleSide(false); } }, h('span', { class: 'pdfv-thumb-box' }), h('small', {}, String(i + 1))) }));
+    side.replaceChildren(...thumbs.map((x) => x.btn));
+  };
+  const fillSide = async () => {
+    if (sideBusy) return;
+    sideBusy = true;
+    const failed = new Set();
+    try {
+      while (!side.hidden && side.isConnected && thumbs.length) {
+        const step = thumbs.length > 1 ? thumbs[1].btn.offsetTop - thumbs[0].btn.offsetTop : side.clientHeight;
+        const mid = (side.scrollTop + side.clientHeight / 2) / step;
+        const near = Math.ceil(side.clientHeight / step / 2) + 2;
+        // la prossima da disegnare è la più vicina al centro
+        const i = thumbs.map((x, k) => k).filter((k) => !thumbs[k].cv && !failed.has(k) && Math.abs(k + 0.5 - mid) <= near).sort((a, b) => Math.abs(a + 0.5 - mid) - Math.abs(b + 0.5 - mid))[0];
+        if (i === undefined) break;
+        thumbs.forEach((x, k) => { if (x.cv && Math.abs(k - mid) > near + 30) { x.cv.remove(); x.cv.width = 0; x.cv = null; } });
+        try {
+          const p = await doc.getPage(i + 1);
+          const b = p.getViewport({ scale: 1 });
+          const box = thumbs[i].btn.firstChild;
+          const dpr = Math.min((side.ownerDocument.defaultView || window).devicePixelRatio || 1, 2);
+          const vp = p.getViewport({ scale: Math.min(box.clientWidth / b.width, box.clientHeight / b.height) * dpr });
+          const cv = h('canvas', {});
+          cv.width = Math.max(1, Math.round(vp.width)); cv.height = Math.max(1, Math.round(vp.height));
+          await p.render({ canvasContext: cv.getContext('2d'), viewport: vp }).promise;
+          thumbs[i].cv = cv;
+          box.replaceChildren(cv);
+          if (!shown().includes(i + 1)) p.cleanup();
+        } catch { failed.add(i); /* pagina rovinata (o documento chiuso): resta bianca */ }
+      }
+    } finally { sideBusy = false; }
+  };
+  side.addEventListener('scroll', () => { clearTimeout(sideTimer); sideTimer = setTimeout(fillSide, 80); }, { passive: true });
+  // la pagina aperta è evidenziata e sempre in vista
+  const markSide = () => {
+    const now = shown();
+    thumbs.forEach((x, i) => { const on = now.includes(i + 1); x.btn.classList.toggle('cur', on); if (on) x.btn.setAttribute('aria-current', 'page'); else x.btn.removeAttribute('aria-current'); });
+    const el = thumbs[page - 1]?.btn;
+    if (side.hidden || !el) return;
+    if (el.offsetTop < side.scrollTop || el.offsetTop + el.offsetHeight > side.scrollTop + side.clientHeight) side.scrollTop = el.offsetTop - (side.clientHeight - el.offsetHeight) / 2;
+  };
+  const toggleSide = async (open = side.hidden, save = true) => {
+    if (!doc) return;
+    if (open && !thumbs.length) await buildSide();
+    side.hidden = !open;
+    shell.classList.toggle('side-open', open);
+    sideBtn.classList.toggle('on', open);
+    sideBtn.setAttribute('aria-pressed', String(open));
+    if (save && !shell.classList.contains('side-over')) updatePdf(id, { side: open }).catch(() => {});
+    refit();
+    if (open) { markSide(); fillSide(); }
+  };
+
   // ---- barra della ricerca (sotto la barra in alto) ----
   const findInput = h('input', { class: 'input pdfv-find-input', type: 'search', placeholder: t('Cerca nel PDF'), 'aria-label': t('Cerca nel PDF'), enterkeyhint: 'search' });
   const findInfo = h('span', { class: 'pdfv-find-info muted' });
@@ -137,21 +207,35 @@ export async function renderPdf(root, id, back = '', floatWin = null) {
   const findBar = h('div', { class: 'pdfv-find', hidden: true }, findInput, findInfo, findPrev, findNext,
     h('button', { type: 'button', class: 'btn ghost sq', title: t('Chiudi la ricerca'), 'aria-label': t('Chiudi la ricerca'), onclick: () => toggleFind(false) }, icon('x')));
   const pipBtn = pipSupported() ? h('button', { type: 'button', class: 'btn ghost sq pip-btn', title: t('Finestra mobile: il PDF resta sopra le altre finestre'), 'aria-label': t('Finestra mobile'), onclick: () => togglePip() }, icon('pip')) : null;
+  const sideBtn = h('button', { type: 'button', class: 'btn ghost sq pdfv-sidebtn', hidden: true, title: t('Pagine'), 'aria-label': t('Mostra o nascondi le pagine'), onclick: () => toggleSide() }, icon('sidebar'));
+  const spreadBtn = h('button', { type: 'button', class: 'btn ghost sq pdfv-spread', hidden: true, title: t('Due pagine affiancate'), 'aria-label': t('Due pagine affiancate'), onclick: () => toggleSpread() }, icon('spread'));
   const findBtn = h('button', { type: 'button', class: 'btn ghost sq', title: t('Cerca nel PDF'), 'aria-label': t('Cerca nel PDF'), onclick: () => toggleFind() }, icon('search'));
 
   const header = h('header', { class: 'topbar pdfv-top' },
     h('a', { href: backHref, class: 'btn ghost sq pdfv-back', title: t('Indietro'), 'aria-label': t('Indietro') }, icon('back')),
     h('h1', { class: 'pdfv-title' }, info.name),
-    h('div', { class: 'topbar-actions' }, pipBtn, findBtn),
+    h('div', { class: 'topbar-actions' }, sideBtn, spreadBtn, pipBtn, findBtn),
     findBar);
   const bar = h('nav', { class: 'pdfv-bar', 'aria-label': t('Comandi del PDF') },
     slider,
     h('div', { class: 'pdfv-group' }, prev, label, next),
     h('div', { class: 'pdfv-group pdfv-zooms' }, zoomOut, zoomLbl, zoomIn));
-  const shell = h('div', { class: 'pdfv-shell' }, h('main', { class: 'pdfv' }, stage), header, bar);
+  const shell = h('div', { class: 'pdfv-shell' }, h('main', { class: 'pdfv' }, stage), side, header, bar);
+  // barra delle pagine sopra il foglio: un tocco fuori la chiude e basta
+  const tapOut = (e) => {
+    if (e.pointerType === 'touch') return; // col dito ci pensa touchstart
+    if (side.hidden || !shell.classList.contains('side-over') || side.contains(e.target) || header.contains(e.target)) return;
+    e.stopPropagation(); e.preventDefault();
+    toggleSide(false);
+  };
+  shell.addEventListener('pointerdown', tapOut, true);
+  shell.addEventListener('touchstart', tapOut, { capture: true, passive: false });
   root.append(shell);
   // il foglio passa sotto le due barre: lo spazio in alto e in basso segue la loro altezza
   const measureBars = () => {
+    sideBtn.hidden = !(doc?.numPages > 1);
+    shell.classList.toggle('side-over', shell.clientWidth < SIDE_OVER);
+    spreadBtn.hidden = !!pipWin || !(doc?.numPages > 1) || stage.clientWidth < SPREAD_MIN;
     shell.style.setProperty('--pdfv-top', `${header.offsetHeight}px`);
     shell.style.setProperty('--pdfv-bottom', `${Math.max(0, shell.clientHeight - bar.offsetTop)}px`);
   };
@@ -159,25 +243,44 @@ export async function renderPdf(root, id, back = '', floatWin = null) {
   const setBare = (on) => shell.classList.toggle('bare', on);
 
   // ---- misure e disegno della pagina ----
-  let base = null; // misure della pagina mostrata, a grandezza naturale
+  // Due pagine affiancate, come un libro aperto: la copertina da sola, poi 2–3, 4–5…
+  // Solo nella pagina (non nella finestra mobile) e se c'è spazio. "page" è sempre quella di sinistra.
+  const isSpread = () => spread && !pipWin && doc?.numPages > 1 && stage.clientWidth >= SPREAD_MIN;
+  const firstOf = (n) => (isSpread() && n > 1 ? n - (n % 2) : n);
+  const shown = () => (isSpread() && page > 1 && page < doc.numPages ? [page, page + 1] : [page]);
+  const nextPage = () => go(shown().at(-1) + 1);
+  const prevPage = () => go(page - 1);
+  const toggleSpread = () => {
+    spread = !spread;
+    updatePdf(id, { spread }).catch(() => {});
+    page = firstOf(page);
+    fitPage = spread; // il libro aperto si vede tutto; una pagina sola torna larga come lo schermo
+    if (!spread) zoom = 1;
+    show();
+    draw().then(() => stage.scrollTo({ top: 0, left: 0 })).catch((e) => toast(e.message, 'error'));
+  };
+  // misure di quello che si vede, a grandezza naturale: { width, height, ks: scala di ogni pagina, full: larghezza del libro aperto }
+  let base = null;
+  let baseKey = '';
   const fitWidth = () => {
     const cs = getComputedStyle(sheet);
-    return Math.max(80, Math.min(stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), MAX_WIDTH));
+    return Math.max(80, Math.min(stage.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight), MAX_WIDTH * (base.full > base.width || base.ks.length > 1 ? 2 : 1)));
   };
+  const fitScale = () => fitWidth() / base.full; // dal PDF allo schermo, con lo zoom al 100%
   const wholeZoom = () => {
     const cs = getComputedStyle(sheet);
     const room = stage.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
-    return clampZoom(Math.min(1, room / (base.height * (fitWidth() / base.width))));
+    return clampZoom(Math.min(1, room / (base.height * fitScale())));
   };
   const clampZoom = (z) => Math.max(ZOOM_MIN, Math.min(ZOOM_MAX, z));
   // dà subito al foglio la grandezza giusta: la tela già disegnata si stira, poi draw() la rifà nitida
   const size = () => {
     if (!base) return;
     if (fitPage) zoom = wholeZoom();
-    const w = fitWidth() * zoom;
-    leaf.style.width = `${w}px`;
-    leaf.style.height = `${(w * base.height) / base.width}px`;
-    leaf.style.setProperty('--total-scale-factor', w / base.width); // il testo selezionabile segue lo zoom
+    const s = fitScale() * zoom;
+    leaf.style.width = `${base.width * s}px`;
+    leaf.style.height = `${base.height * s}px`;
+    [...leaf.children].forEach((el, i) => el.style.setProperty('--total-scale-factor', s * (base.ks[i] || 1))); // il testo selezionabile segue lo zoom
     zoomLbl.textContent = `${Math.round(zoom * 100)}%`;
     zoomLbl.title = fitPage || zoom !== 1 ? t('Adatta alla larghezza') : t('Pagina intera');
     zoomLbl.setAttribute('aria-label', `${zoomLbl.textContent} · ${zoomLbl.title}`);
@@ -185,59 +288,82 @@ export async function renderPdf(root, id, back = '', floatWin = null) {
     zoomIn.disabled = zoom >= ZOOM_MAX - 0.001;
     shell.classList.toggle('can-pan', stage.scrollWidth > stage.clientWidth + 1 || stage.scrollHeight > stage.clientHeight + 1);
   };
+  let drawId = 0;
+  let tasks = []; // disegni in corso (si annullano se si cambia pagina)
+  let views = new Map(); // pagina → misure con cui è disegnata (per i riquadri della ricerca)
   const draw = async (turn = 0) => {
     if (!doc) return;
     clearTimeout(drawTimer);
-    task?.cancel();
-    const drawing = page;
-    const p = await doc.getPage(page);
-    if (drawing !== page) return;
-    const b = p.getViewport({ scale: 1 });
-    if (turn || !base) { base = b; if (fitPage) zoom = wholeZoom(); }
-    const vp = p.getViewport({ scale: (fitWidth() * zoom) / b.width });
-    const ratio = Math.min((stage.ownerDocument.defaultView || window).devicePixelRatio || 1, 3, Math.sqrt(MAX_PIXELS / (vp.width * vp.height)));
-    // tela nuova a ogni disegno: quella vecchia resta visibile finché la nuova non è pronta
-    const cv = h('canvas', { class: `pdfv-canvas${turn ? ` turn-${turn > 0 ? 'next' : 'prev'}` : ''}` });
-    cv.width = Math.max(1, Math.floor(vp.width * ratio));
-    cv.height = Math.max(1, Math.floor(vp.height * ratio));
-    task?.cancel();
-    const mine = task = p.render({ canvasContext: cv.getContext('2d'), viewport: vp, transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : null });
-    try { await mine.promise; } catch (e) { if (e?.name === 'RenderingCancelledException') return; throw e; }
-    if (drawing !== page || mine !== task) return;
-    const text = await textLayer(p, drawing).catch(() => null); // senza testo la pagina si legge lo stesso
-    if (drawing !== page || mine !== task) return;
-    vpNow = vp;
-    leaf.replaceChildren(cv, ...(text ? [text] : []), marks());
+    const my = ++drawId;
+    tasks.forEach((x) => x.cancel());
+    tasks = [];
+    const nums = shown();
+    const pages = await Promise.all(nums.map((n) => doc.getPage(n)));
+    if (my !== drawId) return;
+    const vs = pages.map((p) => p.getViewport({ scale: 1 }));
+    const key = `${nums} ${isSpread()}`;
+    if (key !== baseKey) { // due pagine di misure diverse si portano alla stessa altezza
+      const ks = vs.map((v) => vs[0].height / v.height);
+      const width = vs.reduce((w, v, i) => w + v.width * ks[i], 0);
+      base = { width, height: vs[0].height, ks, full: isSpread() && nums.length === 1 ? width * 2 : width };
+      baseKey = key;
+      if (fitPage) zoom = wholeZoom();
+    }
+    const fresh = new Map();
+    const sides = await Promise.all(pages.map(async (p, i) => {
+      const vp = p.getViewport({ scale: fitScale() * zoom * base.ks[i] });
+      const ratio = Math.min((stage.ownerDocument.defaultView || window).devicePixelRatio || 1, 3, Math.sqrt(MAX_PIXELS / nums.length / (vp.width * vp.height)));
+      // tela nuova a ogni disegno: quella vecchia resta visibile finché la nuova non è pronta
+      const cv = h('canvas', { class: `pdfv-canvas${turn ? ` turn-${turn > 0 ? 'next' : 'prev'}` : ''}` });
+      cv.width = Math.max(1, Math.floor(vp.width * ratio));
+      cv.height = Math.max(1, Math.floor(vp.height * ratio));
+      const task = p.render({ canvasContext: cv.getContext('2d'), viewport: vp, transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : null });
+      tasks.push(task);
+      try { await task.promise; } catch (e) { if (e?.name === 'RenderingCancelledException') return null; throw e; }
+      if (my !== drawId) return null;
+      const text = await textLayer(p, nums[i]).catch(() => null); // senza testo la pagina si legge lo stesso
+      fresh.set(nums[i], vp);
+      return h('div', { class: 'pdfv-side', style: `width:${((vs[i].width * base.ks[i]) / base.width) * 100}%` }, cv, text);
+    }));
+    if (my !== drawId || sides.includes(null)) return;
+    views = fresh;
+    sides.forEach((el, i) => el.append(marks(nums[i])));
+    leaf.classList.toggle('two', sides.length > 1);
+    leaf.replaceChildren(...sides);
+    for (const n of textDivs.keys()) if (!nums.includes(n)) textDivs.delete(n);
     size();
   };
   // testo trasparente sopra la tela, per selezionarlo e copiarlo: si fa una volta per pagina
   // (con lo zoom resta lo stesso, cambia solo la scala)
-  let textDiv = null;
-  let textPage = 0;
+  const textDivs = new Map();
   const textLayer = async (p, n) => {
-    if (textDiv && textPage === n) return textDiv;
+    if (textDivs.has(n)) return textDivs.get(n);
     const { TextLayer } = await pdfjs();
     const { tc } = await pageText(n);
     const div = h('div', { class: 'pdfv-text' });
     await new TextLayer({ textContentSource: tc, container: div, viewport: p.getViewport({ scale: 1 }) }).render();
-    textDiv = div; textPage = n;
+    textDivs.set(n, div);
     return div;
   };
   // c'è del testo selezionato nella pagina? (allora i tocchi non cambiano pagina né nascondono le barre)
-  const selecting = () => { const sel = stage.ownerDocument.getSelection(); return !!sel && !sel.isCollapsed && !!textDiv?.contains(sel.anchorNode); };
+  const selecting = () => { const sel = stage.ownerDocument.getSelection(); return !!sel && !sel.isCollapsed && [...textDivs.values()].some((d) => d.contains(sel.anchorNode)); };
   let drawTimer = 0;
   const drawSoon = () => { clearTimeout(drawTimer); drawTimer = setTimeout(() => draw().catch((e) => toast(e.message, 'error')), 160); };
   const show = () => {
-    label.textContent = `${page} / ${doc.numPages}`;
+    const now = shown();
+    label.textContent = `${now.join('–')} / ${doc.numPages}`;
+    spreadBtn.classList.toggle('on', spread);
+    spreadBtn.setAttribute('aria-pressed', String(spread));
     slider.value = page;
     fillSlider();
+    markSide();
     prev.disabled = page <= 1;
-    next.disabled = page >= doc.numPages;
+    next.disabled = now.at(-1) >= doc.numPages;
   };
   let saveTimer = 0;
   const go = (n, { keepScroll = false } = {}) => {
     if (!doc) return Promise.resolve();
-    const to = Math.max(1, Math.min(doc.numPages, Math.round(n) || 1));
+    const to = firstOf(Math.max(1, Math.min(doc.numPages, Math.round(n) || 1)));
     if (to === page) { show(); return Promise.resolve(); }
     const turn = to > page ? 1 : -1;
     page = to;
@@ -310,13 +436,14 @@ export async function renderPdf(root, id, back = '', floatWin = null) {
     return out;
   };
   // riquadri della pagina disegnata: tutti i risultati, quello attuale più marcato
-  const marks = () => {
+  const marks = (n) => {
     const layer = h('div', { class: 'pdfv-marks' });
-    const txt = texts.get(page);
-    if (!vpNow || !hits.length || !txt) return layer;
-    const { width: W, height: H } = vpNow;
+    const txt = texts.get(n);
+    const vp = views.get(n);
+    if (!vp || !hits.length || !txt) return layer;
+    const { width: W, height: H } = vp;
     hits.forEach((hit, i) => {
-      if (hit.page !== page) return;
+      if (hit.page !== n) return;
       for (const { start, end, item } of txt.items) {
         if (end <= hit.start || start >= hit.end) continue;
         const a = textFrac(item.str, Math.max(hit.start, start) - start);
@@ -325,7 +452,7 @@ export async function renderPdf(root, id, back = '', floatWin = null) {
         const hgt = item.height || Math.hypot(c, d) || 10;
         const w = item.width || 0;
         // dai punti del PDF ai pixel della pagina disegnata (matrice della vista)
-        const [m0, m1, m2, m3, m4, m5] = vpNow.transform;
+        const [m0, m1, m2, m3, m4, m5] = vp.transform;
         const pt = (px, py) => [m0 * px + m2 * py + m4, m1 * px + m3 * py + m5];
         const r = [...pt(x + w * a, y - hgt * 0.2), ...pt(x + w * b, y + hgt * 0.95)];
         layer.append(h('span', {
@@ -338,11 +465,9 @@ export async function renderPdf(root, id, back = '', floatWin = null) {
     return layer;
   };
   const refreshMarks = (scroll = false) => {
-    const old = sheet.querySelector('.pdfv-marks');
-    if (!old) return;
-    const fresh = marks();
-    old.replaceWith(fresh);
-    if (scroll) fresh.querySelector('.cur')?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
+    const nums = [...views.keys()].sort((a, b) => a - b);
+    sheet.querySelectorAll('.pdfv-marks').forEach((old, i) => old.replaceWith(marks(nums[i])));
+    if (scroll) sheet.querySelector('.pdfv-mark.cur')?.scrollIntoView({ block: 'center', inline: 'center', behavior: 'smooth' });
   };
   const infoText = (searching, n) => {
     if (!searched) return '';
@@ -352,7 +477,7 @@ export async function renderPdf(root, id, back = '', floatWin = null) {
   const showHit = async () => {
     findPrev.disabled = findNext.disabled = hits.length < 2;
     if (!hits[cur]) return;
-    if (hits[cur].page !== page) await go(hits[cur].page, { keepScroll: true });
+    if (!shown().includes(hits[cur].page)) await go(hits[cur].page, { keepScroll: true });
     refreshMarks(true);
   };
   const search = async () => {
@@ -462,7 +587,7 @@ export async function renderPdf(root, id, back = '', floatWin = null) {
     // con la pagina ingrandita, si cambia pagina solo se non c'era altro da scorrere di lato
     const atEdge = stage.scrollWidth <= stage.clientWidth + 1
       || ((dx < 0 ? stage.scrollLeft + stage.clientWidth >= stage.scrollWidth - 2 : stage.scrollLeft <= 1) && Math.abs(sx - stage.scrollLeft) < 2);
-    if (atEdge && Math.abs(dx) > 60 && Math.abs(dy) < Math.abs(dx) * 0.6 && ms < 800) go(page + (dx < 0 ? 1 : -1));
+    if (atEdge && Math.abs(dx) > 60 && Math.abs(dy) < Math.abs(dx) * 0.6 && ms < 800) (dx < 0 ? nextPage : prevPage)();
   };
   stage.addEventListener('touchend', endTouch);
   stage.addEventListener('touchcancel', endTouch);
@@ -513,10 +638,11 @@ export async function renderPdf(root, id, back = '', floatWin = null) {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') { e.preventDefault(); toggleFind(true); return; }
     if (e.target.closest?.('input, textarea, dialog')) return;
     // Ctrl/⌘+A seleziona il testo della pagina, non tutta l'app
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && textDiv?.isConnected) { e.preventDefault(); textDiv.ownerDocument.getSelection().selectAllChildren(textDiv); return; }
-    if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); go(page + 1); }
-    if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); go(page - 1); }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && textDivs.size) { e.preventDefault(); leaf.ownerDocument.getSelection().selectAllChildren(leaf); return; }
+    if (e.key === 'ArrowRight' || e.key === 'PageDown') { e.preventDefault(); nextPage(); }
+    if (e.key === 'ArrowLeft' || e.key === 'PageUp') { e.preventDefault(); prevPage(); }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.key === 'Escape' && !side.hidden && shell.classList.contains('side-over')) toggleSide(false);
     if (e.key === '+' || e.key === '=') setZoom(zoom * 1.25);
     if (e.key === '-') setZoom(zoom * 0.8);
     if (e.key === '0') setZoom(1);
@@ -527,7 +653,6 @@ export async function renderPdf(root, id, back = '', floatWin = null) {
   keyDoc.addEventListener('keydown', onKey);
 
   // ---- finestra mobile (Document Picture-in-Picture): il lettore si sposta lì così com'è ----
-  let pipWin = null;
   const togglePip = async () => {
     if (pipWin) { // dalla finestra: il PDF torna nella pagina, alla stessa pagina
       clearTimeout(saveTimer);
@@ -547,8 +672,12 @@ export async function renderPdf(root, id, back = '', floatWin = null) {
     keyDoc.removeEventListener('keydown', onKey);
     keyDoc = d;
     d.addEventListener('keydown', onKey);
+    w.addEventListener('resize', () => refit()); // l'osservatore è della pagina: se è nascosta non se ne accorge
     pipWin = w;
+    if (!side.hidden && w.innerWidth < SIDE_OVER) toggleSide(false, false);
+    if (spread) { fitPage = false; zoom = 1; } // lì una pagina alla volta
     shell.classList.add('floating');
+    if (doc) show();
     pipBtn.title = t('Riporta il PDF nella pagina');
     pipBtn.setAttribute('aria-label', pipBtn.title);
     d.body.append(shell);
@@ -561,20 +690,23 @@ export async function renderPdf(root, id, back = '', floatWin = null) {
       closeDocument(doc);
     });
     measureBars(); size(); drawSoon();
+    if (!side.hidden) { markSide(); fillSide(); }
     stage.focus({ preventScroll: true });
   };
   if (floatWin) attach(floatWin);
   // girando il telefono o allargando la finestra la pagina si adatta e si ridisegna
   let dims = '';
-  const ro = new ResizeObserver(() => {
-    if (!stage.isConnected) { ro.disconnect(); return; }
+  const refit = () => {
     measureBars();
+    if (!side.hidden) fillSide();
     const now = `${stage.clientWidth}x${fitPage ? stage.clientHeight : 0}`;
     if (now === dims) return;
     dims = now;
     size();
+    if (doc) { page = firstOf(page); show(); } // allargando la finestra possono tornare due pagine
     drawSoon();
-  });
+  };
+  const ro = new ResizeObserver(() => { if (stage.isConnected) refit(); else ro.disconnect(); });
   measureBars();
   for (const el of [header, bar]) ro.observe(el);
 
@@ -591,15 +723,67 @@ export async function renderPdf(root, id, back = '', floatWin = null) {
   page = Math.min(page, doc.numPages);
   slider.max = doc.numPages;
   stage.replaceChildren(sheet);
+  measureBars();
+  page = firstOf(page);
   show();
   dims = `${stage.clientWidth}x0`;
   await draw().catch((e) => toast(e.message, 'error'));
   ro.observe(stage);
+  ro.observe(side);
+  if (info.side && shell.clientWidth >= SIDE_OVER) await toggleSide(true, false);
   stage.focus({ preventScroll: true });
   updatePdf(id, { opened: Date.now(), pages: doc.numPages }).catch(() => {});
   // lasciando il lettore si libera la memoria del documento
   const leave = () => setTimeout(() => { if (!stage.isConnected) { searchId++; closeDocument(doc); removeEventListener('hashchange', leave); } }, 0);
   addEventListener('hashchange', leave);
+}
+
+const ASK_FROM = 1048576; // sotto 1 MB non c'è niente da guadagnare: non si chiede
+/** PDF appena caricato: si può comprimerlo subito. */
+export async function offerCompress(p) {
+  const { canCompress } = await import('../pdf-compress.js');
+  if (p.zip || p.size < ASK_FROM || !canCompress()) return;
+  const yes = await modal({ cls: 'zip-modal', body: h('div', { class: 'zip', tabindex: '-1', autofocus: true },
+    h('p', { class: 'zip-ask' }, t('Vuoi comprimerlo?')),
+    h('p', { class: 'muted' }, t('Pesa {peso}. Occuperà meno spazio, con immagini un po\' meno nitide.', { peso: fmtSize(p.size) }))),
+  actions: [{ label: t('No'), value: null }, { label: t('Comprimi'), value: 'ok', cls: 'primary' }] });
+  if (yes) await compressDialog(p, null, true);
+}
+/** Comprime un PDF già caricato: parte subito, mostra quanto si è guadagnato e solo allora si sostituisce il file
+ *  (direct: appena caricato, l'originale è ancora sul dispositivo, quindi si sostituisce senza chiedere di nuovo). */
+export async function compressDialog(p, after, direct = false) {
+  const { canCompress, compressPdf } = await import('../pdf-compress.js');
+  if (!canCompress()) { toast(t('Questo browser è troppo vecchio per comprimere i PDF.'), 'error', 5000); return; }
+  const stop = new AbortController();
+  const bar = h('progress', { class: 'zip-bar', max: 1, value: 0, 'aria-label': t('Comprimo il PDF…') });
+  const work = h('div', { class: 'zip', tabindex: '-1', autofocus: true }, h('p', {}, t('Comprimo il PDF…')), bar);
+  let over = false;
+  modal({ body: work, cls: 'zip-modal', actions: [{ label: t('Annulla'), value: null }] }).then(() => { if (!over) stop.abort(); });
+  const end = () => { over = true; if (!stop.signal.aborted) work.closest('dialog')?.dispatchEvent(new Event('cancel', { cancelable: true })); };
+  let out;
+  try {
+    const file = await getPdfFile(p.id);
+    if (!file) throw new Error(t('Il file del PDF non c\'è più in questo browser.'));
+    out = await compressPdf(new Uint8Array(await file.arrayBuffer()), { signal: stop.signal, onProgress: (v) => { bar.value = v * 0.95; } });
+    if (stop.signal.aborted) return;
+    if (out.blob.size > p.size * 0.95) out = null;
+    else if (!await checkPdf(out.blob, p.pages)) throw new Error('check');
+  } catch (e) {
+    if (stop.signal.aborted) return;
+    end();
+    toast(e.code === 'locked' ? t('Questo PDF è protetto: non si può comprimere.') : t('Questo PDF non si riesce a comprimere. È rimasto com\'era.'), 'error', 6000);
+    return;
+  }
+  if (stop.signal.aborted) return;
+  end();
+  if (!out) { toast(t('Questo PDF è già leggero: comprimerlo non servirebbe.'), 'info', 5000); return; }
+  const ok = direct || await modal({ cls: 'zip-modal', body: h('div', { class: 'zip', tabindex: '-1', autofocus: true },
+    h('p', { class: 'zip-res' }, h('span', {}, fmtSize(p.size)), h('span', { 'aria-hidden': 'true' }, '→'), h('strong', {}, fmtSize(out.blob.size))),
+    h('p', { class: 'muted' }, t('Sostituisce il PDF salvato nell\'app.'))),
+  actions: [{ label: t('Annulla'), value: null }, { label: t('Sostituisci'), value: 'ok', cls: 'primary' }] });
+  if (!ok) return;
+  try { await replacePdf(p.id, out.blob); toast(direct ? t('PDF compresso: {prima} → {dopo}', { prima: fmtSize(p.size), dopo: fmtSize(out.blob.size) }) : t('PDF compresso'), 'ok', direct ? 4000 : undefined); } catch (e) { toast(e.message, 'error', 6000); }
+  after?.();
 }
 
 /** Finestra con i PDF caricati, aperta da una scheda: un tocco apre il lettore
@@ -615,14 +799,14 @@ export async function openPdfPicker(back) {
     const file = await pickFile('application/pdf,.pdf');
     if (!file) return;
     toast(t('Carico «{nome}»…', { nome: file.name }));
-    try { const p = await addPdf(file); toast(t('PDF caricato'), 'ok'); open(p.id); } catch (e) { toast(e.message, 'error', 6000); }
+    try { const p = await addPdf(file); toast(t('PDF caricato'), 'ok'); await offerCompress(p); open(p.id); } catch (e) { toast(e.message, 'error', 6000); }
   };
   const body = h('div', { class: 'pdf-pick' },
     items.length ? null : h('p', { class: 'muted' }, t('Nessun PDF caricato: aggiungi manuali, regole della casa o mappe per averli a portata di mano.')),
-    h('div', { class: 'pdf-list' },
-      ...items.map((p) => h('div', { class: 'pdf-row' },
-        h('button', { type: 'button', class: 'pdf-link', onclick: () => open(p.id) }, ...pdfRowContent(p)),
+    h('div', { class: `shelf${items.length ? '' : ' no-pdf'}` },
+      ...items.map((p) => h('article', { class: 'book' },
+        h('button', { type: 'button', class: 'book-link', onclick: () => open(p.id) }, ...pdfCoverContent(p)),
         floatPdfButton(p, back, () => close()))),
-      h('button', { type: 'button', class: 'pdf-add', onclick: upload }, icon('upload'), h('span', {}, t('Carica PDF')))));
-  return modal({ title: t('Manuali e PDF'), body, actions: [{ label: t('Chiudi'), value: null }], outside: true });
+      h('button', { type: 'button', class: items.length ? 'book-add' : 'pdf-add', onclick: upload }, icon('upload'), h('span', {}, t('Carica PDF')))));
+  return modal({ title: t('Manuali e PDF'), body, cls: items.length > 2 ? 'wide' : '', actions: [{ label: t('Chiudi'), value: null }], outside: true });
 }

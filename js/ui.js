@@ -61,6 +61,9 @@ export const icon = (name) => {
     hourglass: 'M6 3h12M6 21h12M7 3c0 5 10 5 10 9s-10 4-10 9M17 3c0 5-10 5-10 9s10 4 10 9',
     next: 'M5 5l8 7-8 7M15 5v14',
     awake: 'M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4M8 12a4 4 0 108 0 4 4 0 00-8 0z',
+    compress: 'M12 3v6.5M9 7l3 3 3-3M12 21v-6.5M9 17l3-3 3 3M4.5 12h3M16.5 12h3',
+    sidebar: 'M5 4.5h14a1 1 0 011 1v13a1 1 0 01-1 1H5a1 1 0 01-1-1v-13a1 1 0 011-1zM9.5 4.5v15M6.3 8h.9M6.3 11h.9M6.3 14h.9',
+    spread: 'M12 6.5v13M12 6.5C10 5 7 4.5 3.5 5v13c3.5-.5 6.5 0 8.5 1.5 2-1.5 5-2 8.5-1.5V5C17 4.5 14 5 12 6.5z',
     layout: 'M5 4h14a1 1 0 011 1v14a1 1 0 01-1 1H5a1 1 0 01-1-1V5a1 1 0 011-1zM4 9.5h16M10 9.5V20',
     globe: 'M12 21a9 9 0 100-18 9 9 0 000 18zM3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z',
     list: 'M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01',
@@ -197,13 +200,13 @@ export const confirmDialog = (title, text, okLabel = t('Conferma'), danger = fal
   ] });
 
 export function download(filename, data, type = 'application/json') {
-  const blob = new Blob([typeof data === 'string' ? data : JSON.stringify(data, null, 2)], { type });
+  const blob = new Blob([typeof data === 'string' || data instanceof Blob ? data : JSON.stringify(data, null, 2)], { type });
   const url = URL.createObjectURL(blob);
   const a = h('a', { href: url, download: filename });
   uiDoc().body.append(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  setTimeout(() => URL.revokeObjectURL(url), data instanceof Blob ? 60000 : 1000); // i file grandi ci mettono di più
 }
 
 /** Come pickFile, ma se ne possono scegliere più di uno: restituisce un elenco. */
@@ -239,6 +242,9 @@ export function menuButton(items, { title = t('Altro'), iconName = 'more', label
     wrap.ownerDocument.querySelectorAll('.menu.open').forEach((m) => m !== wrap && m.classList.remove('open'));
     sometimes.forEach(([b, when]) => { b.hidden = !when(); });
     wrap.classList.toggle('open');
+    list.style.right = ''; // se a sinistra uscirebbe dallo schermo, si sposta quanto basta
+    const x = list.getBoundingClientRect().left;
+    if (wrap.classList.contains('open') && x < 8) list.style.right = `${x - 8}px`;
   }, { iconName, title, cls: 'ghost' });
   wrap.append(trigger, list);
   return wrap;

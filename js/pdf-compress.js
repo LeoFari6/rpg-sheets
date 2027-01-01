@@ -8,10 +8,10 @@
 
 // Quanto comprimere: lato lungo massimo di un'immagine (pixel) e qualità JPEG.
 // Nelle scansioni anche il testo è un'immagine: lì si tiene più dettaglio, o non si legge.
+import { ZIPPED } from './device.js';
+
 const STRONG = { side: 1200, q: 0.45 };
 const SCAN = { side: 1800, q: 0.5 };
-/** Segno (un commento, invisibile) in testa ai PDF già compressi: scaricati e ricaricati si riconoscono. */
-export const ZIPPED = '%gdr-compresso';
 const MIN_BYTES = 6000; // immagini più piccole: non vale la pena
 const MIN_GAIN = 0.9; // si sostituisce solo se la nuova pesa almeno il 10% in meno
 

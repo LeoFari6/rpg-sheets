@@ -8,7 +8,7 @@ import { renderCharacter, closePip } from './views/sheet.js';
 import { renderPdf } from './views/pdf.js';
 import { renderParty, renderPartyMember } from './views/party.js';
 import { t, lang, loadLang } from './i18n.js';
-import { keepAwake, keepData, keepOffline } from './device.js';
+import { keepAwake, keepData, keepOffline, isInstalled } from './device.js';
 import { cleanUnusedFiles } from './images.js';
 import { gatherActive } from './effects.js';
 
@@ -79,8 +79,18 @@ if (store.characters().length && 'indexedDB' in window) {
 }
 
 if (lang === 'en') keepOffline('en');
+// installata come app: anche il lettore dei PDF si scarica subito, così c'è tutto dall'inizio
+if (isInstalled()) keepOffline('pdf');
 
 // Service worker: uso offline e installazione come app (non attivo su file://)
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  // versione nuova già scaricata: se si è appena aperta l'app e non si è toccato niente si ricarica da sola, altrimenti avvisa
+  const updating = !!navigator.serviceWorker.controller; // alla prima visita non c'è niente da aggiornare
+  let touched = false;
+  for (const type of ['pointerdown', 'keydown']) addEventListener(type, () => { touched = true; }, { once: true, capture: true });
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!updating) return;
+    if (!touched && performance.now() < 15000) { store.flush(); location.reload(); } else toast(t('Versione nuova pronta: la trovi alla prossima apertura.'), 'info', 5000);
+  }, { once: true });
   navigator.serviceWorker.register('./sw.js').catch(() => { /* facoltativo */ });
 }

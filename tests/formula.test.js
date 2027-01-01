@@ -1252,3 +1252,29 @@ test('compressione PDF: cambia solo le immagini, testo e indice restano leggibil
   assert.equal((await compressPdf(out, { draw })).images, 1); // il file nuovo si rilegge
   await assert.rejects(compressPdf(enc(pdf.replace('/Root 1 0 R', '/Root 1 0 R/Encrypt 4 0 R')), { draw }), { code: 'locked' });
 });
+
+test('avvio: ogni modulo è nella cache offline e tra quelli chiesti subito da index.html', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { posix } = await import('node:path');
+  const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+  const seen = new Set();
+  const visit = (f) => {
+    if (seen.has(f)) return;
+    seen.add(f);
+    for (const m of read(f).matchAll(/^\s*(?:import|export)[^'"]*?from\s*['"](\.[^'"]+)['"]/gm)) visit(posix.join(posix.dirname(f), m[1]));
+  };
+  visit('js/app.js');
+  const sw = read('sw.js');
+  const preload = [...read('index.html').matchAll(/modulepreload" href="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual([...seen].filter((f) => !sw.includes(`'./${f}'`)), []);
+  assert.deepEqual(preload.sort(), [...seen].filter((f) => f !== 'js/app.js').sort());
+});
+
+test('icone: ogni disegno usato è in icon-data.js', async () => {
+  const { readFileSync } = await import('node:fs');
+  const { ICON_DATA } = await import('../js/icon-data.js');
+  const src = readFileSync(new URL('../js/conditions.js', import.meta.url), 'utf8');
+  const ids = [...src.slice(src.indexOf('const COND_ICONS'), src.indexOf(']);', src.indexOf('const COND_ICONS'))).matchAll(/'([a-z0-9_]+)'/g)].map((m) => m[1]);
+  assert.ok(ids.length > 50);
+  assert.deepEqual(ids.filter((id) => !ICON_DATA[id]?.startsWith('iVBOR')), []);
+});

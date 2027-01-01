@@ -5,7 +5,7 @@
 // Le personalizzate hanno anche durata, icona e modifiche alle statistiche: si creano, si attivano
 // e si modificano con effects.js (dove c'è anche la finestra "Elenco condizioni").
 // Ogni personaggio tiene una copia (_condizioni_info) di quelle attivate quando erano solo nome e testo.
-import { pipSupported } from './device.js';
+import { ICON_DATA } from './icon-data.js';
 import { h } from './ui.js';
 import { t } from './i18n.js';
 import { listKey } from './spells.js';
@@ -45,38 +45,18 @@ const CHANGES_2024 = {
 };
 export const CONDITIONS_2024 = CONDITIONS.map(([id, name, effect]) => [id, name, CHANGES_2024[id] || effect]);
 
-// Icone delle condizioni del manuale (e di concentrazione e indebolimento): in icons/condizioni/<id>.png,
+// Icone delle condizioni del manuale (e di concentrazione e indebolimento): da icons/condizioni/<id>.png (js/icon-data.js),
 // disegni neri su fondo trasparente usati come maschera, così prendono il colore del tema.
 const COND_ICONS = new Set(['accecato', 'affascinato', 'afferrato', 'assordato', 'avvelenato', 'incapacitato', 'invisibile', 'paralizzato',
   'pietrificato', 'prono', 'spaventato', 'stordito', 'privo_di_sensi', 'trattenuto', 'concentrazione', 'indebolimento', 'effetto', 'clessidra', 'infinito', 'pergamena', 'ispirazione', 'azione', 'privilegio', 'forma', 'compagno', 'drago', 'teschio', 'drone', 'zaino', 'libro', 'note', 'cyberocchio', 'processore', 'cybercuore', 'd4', 'd6', 'd8', 'd10', 'd12', 'd20', 'medicine', 'libri', 'elenco', 'luna', 'alba', 'tavolozza', 'calcolatrice', 'righello', 'palmo', 'vantaggio', 'svantaggio', 'palizzata', 'muro', 'schivata', 'scudo_fede', 'scudo', 'velocita', 'benedizione', 'anatema', 'guida', 'ira', 'attacco', 'lentezza', 'luminescenza', 'aiuto', 'senza_tracce', 'eroismo', 'sfocatura']);
 export const hasConditionIcon = (id) => COND_ICONS.has(id);
 
-// Ogni disegno si legge una volta e si tiene come dato (data URL): la finestra mobile non riesce
-// a caricare le maschere da un indirizzo, così le icone si vedono anche lì
-const icoData = new Map(); // id → data URL
-const icoWaiting = new Map(); // id → icone già create che aspettano il dato
-const icoUrl = (id) => new URL(`icons/condizioni/${id}.png`, location.href).href; // indirizzo completo, vale anche dalla finestra mobile
-function loadIconData(id) {
-  if (icoWaiting.has(id)) return;
-  icoWaiting.set(id, new Set());
-  fetch(icoUrl(id)).then((r) => (r.ok ? r.blob() : Promise.reject()))
-    .then((b) => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = rej; fr.readAsDataURL(b); }))
-    .then((data) => {
-      icoData.set(id, data);
-      for (const el of icoWaiting.get(id)) el.style.setProperty('--ico', `url("${data}")`);
-      icoWaiting.get(id).clear();
-    })
-    .catch(() => { icoWaiting.delete(id); }); // resta l'indirizzo (offline senza cache…): si riprova la prossima volta
-}
-
+// i disegni sono già nell'app come dati: niente letture, e si vedono anche nella finestra mobile
 /** L'icona della condizione `id` (null se non ce n'è una, es. condizioni personalizzate). */
 export function conditionIcon(id) {
   if (!COND_ICONS.has(id)) return null;
   const el = h('span', { class: 'cond-ico', 'aria-hidden': 'true' });
-  const data = icoData.get(id);
-  el.style.setProperty('--ico', `url("${data || icoUrl(id)}")`);
-  // grafica essenziale senza finestra mobile (telefoni): niente letture in più, e i disegni nascosti non si scaricano
-  if (!data && !(document.documentElement.dataset.look === 'lite' && !pipSupported())) { loadIconData(id); icoWaiting.get(id)?.add(el); }
+  el.style.setProperty('--ico', `url("data:image/png;base64,${ICON_DATA[id]}")`);
   return el;
 }
 

@@ -9,7 +9,7 @@
 import { h, icon, modal, toast, pickFile, copyStyles, setUiDoc, calmSpaceOn } from '../ui.js';
 import { pipSupported } from '../device.js';
 import { t } from '../i18n.js';
-import { getPdf, getPdfFile, updatePdf, openDocument, closeDocument, listPdfs, addPdf, fmtSize, ensureThumb, pdfjs, THUMB_W, replacePdf, checkPdf } from '../pdfs.js';
+import { getPdf, getPdfFile, updatePdf, openDocument, closeDocument, listPdfs, addPdf, fmtSize, ensureThumb, pdfjs, THUMB_W, replacePdf, checkPdf, SMALL_MEMORY } from '../pdfs.js';
 
 const ZOOM_MIN = 0.25; // sotto il 100% la pagina intera sta nello schermo anche se è lunga
 const ZOOM_MAX = 5;
@@ -18,9 +18,12 @@ const SIDE_OVER = 460; // px: se il lettore è più stretto, la barra delle pagi
 const ZOOM_TAP = 2; // doppio tocco: quanto ingrandisce
 const MAX_WIDTH = 920; // su schermi larghi la pagina non diventa enorme
 
-// pixel di una tela: oltre un certo limite i telefoni non la disegnano, quindi con lo zoom alto
-// si scende un po' di densità invece di lasciare la pagina bianca
-const MAX_PIXELS = globalThis.matchMedia?.('(pointer: coarse)').matches ? 16e6 : 36e6;
+// pixel delle tele (4 byte l'uno): la pagina intera ha un limite, e con lo zoom alto si disegna nitida
+// solo la parte che si vede, sopra di lei. Troppa memoria e sul telefono il browser chiude la pagina.
+const PAGE_PIXELS = SMALL_MEMORY ? 4e6 : 12e6;
+const DETAIL_PIXELS = SMALL_MEMORY ? 4e6 : 12e6;
+// Safari tiene la memoria di una tela tolta finché non passa la pulizia: azzerandola la lascia subito
+const freeCanvas = (...list) => { for (const c of list) c.width = c.height = 0; };
 
 // dove cade la lettera n in una riga, come frazione della sua larghezza (misurata con un
 // carattere simile: le lettere non sono tutte larghe uguali)
@@ -310,29 +313,89 @@ export async function renderPdf(root, id, back = '', floatWin = null) {
       if (fitPage) zoom = wholeZoom();
     }
     const fresh = new Map();
+    const dpr = pixelRatio();
+    const wanted = (vp) => Math.min(dpr, Math.sqrt(PAGE_PIXELS / nums.length / (vp.width * vp.height)));
+    // stessa pagina, solo un altro zoom: se la tela che c'è basta, si tiene quella
+    const scaled = pages.map((p, i) => p.getViewport({ scale: fitScale() * zoom * base.ks[i] }));
+    const olds = [...leaf.querySelectorAll('.pdfv-canvas')];
+    if (key === drawnKey && olds.length === nums.length && olds.every((c, i) => { const w = scaled[i].width * wanted(scaled[i]); return c.width >= w * 0.97 && c.width <= w * 2.2; })) {
+      views = new Map(nums.map((n, i) => [n, scaled[i]]));
+      size();
+      await detail();
+      return;
+    }
     const sides = await Promise.all(pages.map(async (p, i) => {
-      const vp = p.getViewport({ scale: fitScale() * zoom * base.ks[i] });
-      const ratio = Math.min((stage.ownerDocument.defaultView || window).devicePixelRatio || 1, 3, Math.sqrt(MAX_PIXELS / nums.length / (vp.width * vp.height)));
+      const vp = scaled[i];
+      const ratio = wanted(vp);
       // tela nuova a ogni disegno: quella vecchia resta visibile finché la nuova non è pronta
       const cv = h('canvas', { class: `pdfv-canvas${turn ? ` turn-${turn > 0 ? 'next' : 'prev'}` : ''}` });
       cv.width = Math.max(1, Math.floor(vp.width * ratio));
       cv.height = Math.max(1, Math.floor(vp.height * ratio));
       const task = p.render({ canvasContext: cv.getContext('2d'), viewport: vp, transform: ratio !== 1 ? [ratio, 0, 0, ratio, 0, 0] : null });
       tasks.push(task);
-      try { await task.promise; } catch (e) { if (e?.name === 'RenderingCancelledException') return null; throw e; }
-      if (my !== drawId) return null;
+      drawn.add(nums[i]);
+      try { await task.promise; } catch (e) { freeCanvas(cv); if (e?.name === 'RenderingCancelledException') return null; throw e; }
+      if (my !== drawId) { freeCanvas(cv); return null; }
       const text = await textLayer(p, nums[i]).catch(() => null); // senza testo la pagina si legge lo stesso
       fresh.set(nums[i], vp);
       return h('div', { class: 'pdfv-side', style: `width:${((vs[i].width * base.ks[i]) / base.width) * 100}%` }, cv, text);
     }));
-    if (my !== drawId || sides.includes(null)) return;
+    if (my !== drawId || sides.includes(null)) { sides.forEach((el) => el && freeCanvas(...el.querySelectorAll('canvas'))); return; }
+    stopDetail();
     views = fresh;
+    const gone = [...leaf.querySelectorAll('canvas')];
     sides.forEach((el, i) => el.append(marks(nums[i])));
     leaf.classList.toggle('two', sides.length > 1);
     leaf.replaceChildren(...sides);
+    freeCanvas(...gone);
+    drawnKey = key;
     for (const n of textDivs.keys()) if (!nums.includes(n)) textDivs.delete(n);
+    // le immagini delle pagine già viste si buttano: tornandoci si rileggono
+    for (const n of drawn) if (!nums.includes(n)) { drawn.delete(n); doc.getPage(n).then((p) => p.cleanup()).catch(() => {}); }
     size();
+    await detail();
   };
+  const pixelRatio = () => Math.min((stage.ownerDocument.defaultView || window).devicePixelRatio || 1, 3);
+  let drawnKey = ''; // che cosa c'è ora sul foglio
+  const drawn = new Set(); // pagine con le immagini in memoria
+  // con lo zoom alto: la parte di pagina che si vede, ridisegnata nitida sopra la tela intera
+  let detailId = 0;
+  let detailTimer = 0;
+  let detailTask = null;
+  const stopDetail = () => { clearTimeout(detailTimer); detailId++; detailTask?.cancel(); detailTask = null; };
+  const detail = async () => {
+    stopDetail();
+    const my = detailId;
+    const dpr = pixelRatio();
+    const see = stage.getBoundingClientRect();
+    const nums = [...views.keys()];
+    for (const [i, el] of [...leaf.children].entries()) {
+      const vp = views.get(nums[i]);
+      const whole = el.querySelector('.pdfv-canvas');
+      const old = el.querySelector('.pdfv-detail');
+      if (!vp || !whole) continue;
+      const r = el.getBoundingClientRect();
+      const x = Math.max(0, see.left - r.left - 40);
+      const y = Math.max(0, see.top - r.top - 40);
+      const w = Math.min(r.width, see.right - r.left + 40) - x;
+      const hgt = Math.min(r.height, see.bottom - r.top + 40) - y;
+      if (whole.width >= r.width * dpr * 0.95 || w <= 0 || hgt <= 0) { if (old) { freeCanvas(old); old.remove(); } continue; }
+      if (Math.abs(r.width - vp.width) > 2) return; // lo zoom è già cambiato: ci pensa il prossimo disegno
+      const ratio = Math.min(dpr, Math.sqrt(DETAIL_PIXELS / (w * hgt)));
+      const cv = h('canvas', { class: 'pdfv-detail', style: `left:${(x / r.width) * 100}%;top:${(y / r.height) * 100}%;width:${(w / r.width) * 100}%;height:${(hgt / r.height) * 100}%` });
+      cv.width = Math.max(1, Math.round(w * ratio));
+      cv.height = Math.max(1, Math.round(hgt * ratio));
+      const page1 = await doc.getPage(nums[i]);
+      if (my !== detailId) { freeCanvas(cv); return; }
+      const task = page1.render({ canvasContext: cv.getContext('2d'), viewport: vp, transform: [ratio, 0, 0, ratio, -x * ratio, -y * ratio] });
+      detailTask = task;
+      try { await task.promise; } catch { freeCanvas(cv); return; } // annullato, o non riuscito: resta la tela intera
+      if (my !== detailId) { freeCanvas(cv); return; }
+      whole.after(cv);
+      if (old) { freeCanvas(old); old.remove(); }
+    }
+  };
+  stage.addEventListener('scroll', () => { clearTimeout(detailTimer); detailTimer = setTimeout(() => detail().catch(() => {}), 140); }, { passive: true });
   // testo trasparente sopra la tela, per selezionarlo e copiarlo: si fa una volta per pagina
   // (con lo zoom resta lo stesso, cambia solo la scala)
   const textDivs = new Map();
@@ -687,7 +750,7 @@ export async function renderPdf(root, id, back = '', floatWin = null) {
       if (pipWin !== w) return;
       pipWin = null; searchId++;
       try { removeEventListener('hashchange', leave); } catch { /* il PDF non si era aperto */ }
-      closeDocument(doc);
+      closeDocument(doc); stopDetail(); freeCanvas(...shell.querySelectorAll('canvas'));
     });
     measureBars(); size(); drawSoon();
     if (!side.hidden) { markSide(); fillSide(); }
@@ -734,7 +797,7 @@ export async function renderPdf(root, id, back = '', floatWin = null) {
   stage.focus({ preventScroll: true });
   updatePdf(id, { opened: Date.now(), pages: doc.numPages }).catch(() => {});
   // lasciando il lettore si libera la memoria del documento
-  const leave = () => setTimeout(() => { if (!stage.isConnected) { searchId++; closeDocument(doc); removeEventListener('hashchange', leave); } }, 0);
+  const leave = () => setTimeout(() => { if (!stage.isConnected) { searchId++; closeDocument(doc); stopDetail(); freeCanvas(...shell.querySelectorAll('canvas')); removeEventListener('hashchange', leave); } }, 0);
   addEventListener('hashchange', leave);
 }
 

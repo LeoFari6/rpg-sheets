@@ -1513,6 +1513,7 @@ export const EN = {
   "Pagine": "Pages",
   "Mostra o nascondi le pagine": "Show or hide the pages",
   "Pagina {n}": "Page {n}",
+  "Versione nuova pronta: la trovi alla prossima apertura.": "New version ready: you'll get it next time you open the app.",
   "PDF compresso": "PDF compressed",
   "Niente testo: forse è una scansione": "No text: it may be a scan",
   "Nessun PDF caricato: aggiungi manuali, regole della casa o mappe per averli a portata di mano.": "No PDFs yet: add rulebooks, house rules or maps to keep them at hand.",

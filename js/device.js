@@ -53,3 +53,6 @@ export function installWay(ua = navigator.userAgent, touch = navigator.maxTouchP
   if (/Chrome\//.test(ua)) return 'desktop';
   return /Macintosh/.test(ua) && /Safari\//.test(ua) ? 'mac' : 'none'; // Firefox da computer
 }
+
+/** Segno (un commento, invisibile) in testa ai PDF già compressi: scaricati e ricaricati si riconoscono. */
+export const ZIPPED = '%gdr-compresso';

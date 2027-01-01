@@ -130,14 +130,17 @@ export function copyStyles(doc) {
 /**
  * Barra spaziatrice: dopo un clic il pulsante resta "attivo" e lo spazio lo premerebbe di nuovo (es. richiude la
  * sezione appena aperta). Vale solo per chi ci arriva con la tastiera (Tab o frecce); dopo un clic lo si lascia andare.
+ * Lo stesso segnale (data-keys) decide se mostrare il contorno del fuoco: aprendo una finestra il browser lo mette da
+ * solo sul primo pulsante, e sul telefono sembrerebbe un cerchio rosso a caso.
  * Da collegare a ogni finestra.
  */
 const PRESSABLE = 'button, summary, [role="button"], input[type="checkbox"]';
 export function calmSpaceOn(doc) {
   let byKey = false; // come si è arrivati al pulsante: tastiera o puntatore
-  doc.addEventListener('pointerdown', () => { byKey = false; }, true);
+  const keys = (on) => { byKey = on; doc.documentElement.toggleAttribute('data-keys', on); };
+  doc.addEventListener('pointerdown', () => { if (byKey) keys(false); }, true);
   doc.addEventListener('keydown', (e) => {
-    if (e.key === 'Tab' || e.key.startsWith('Arrow')) { byKey = true; return; }
+    if (e.key === 'Tab' || e.key.startsWith('Arrow')) { if (!byKey) keys(true); return; }
     if (e.key !== ' ' || byKey || !e.target.matches?.(PRESSABLE)) return;
     e.stopPropagation(); // anche per i pulsanti che leggono i tasti da soli
     e.target.blur();

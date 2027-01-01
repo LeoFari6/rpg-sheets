@@ -149,6 +149,8 @@ code, .mono { font-family: var(--font-mono); font-size: .9em; }
 .sec-head:focus-visible { outline: none; }
 .sec-head:focus-visible h2 { outline: 2px solid var(--focus); outline-offset: 5px; border-radius: 4px; } /* solo intorno al nome */
 .lgroup-head:focus-visible, .feat-toggle:focus-visible { outline-offset: -2px; border-radius: var(--r-md); }
+/* ... e solo con quella: dopo un tocco o un clic niente contorno (data-keys: js/ui.js, calmSpaceOn) */
+html:not([data-keys]) :is(:focus-visible, :focus-visible + .toggle-box, .sec-head:focus-visible h2):not(.swatch[aria-pressed="true"]) { outline: none !important; }
 ::selection { background: var(--accent-soft); }
 
 .icon { width: 1.1em; height: 1.1em; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
@@ -2301,6 +2303,7 @@ dialog.modal.zip-modal { width: min(20rem, calc(100vw - 2rem)); }
 .pdfv-sheet.two::after { content: ""; position: absolute; inset: 0 auto 0 50%; width: 4%; transform: translateX(-50%); background: linear-gradient(to right, transparent, rgb(0 0 0 / .09) 47%, rgb(0 0 0 / .18) 50%, rgb(0 0 0 / .09) 53%, transparent); pointer-events: none; }
 .pdfv-spread.on { color: var(--accent); }
 .pdfv-canvas { display: block; width: 100%; height: 100%; border-radius: inherit; pointer-events: none; }
+.pdfv-detail { position: absolute; display: block; pointer-events: none; }
 .pdfv-canvas.turn-next { animation: pdfv-next .18s var(--ease, ease-out); }
 .pdfv-canvas.turn-prev { animation: pdfv-prev .18s var(--ease, ease-out); }
 @keyframes pdfv-next { from { opacity: .3; transform: translateX(1.6rem); } }

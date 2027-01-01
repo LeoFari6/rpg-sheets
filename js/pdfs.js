@@ -2,8 +2,7 @@
 // Il file sta nell'IndexedDB del browser, in un archivio tutto suo: la pulizia delle
 // immagini dei personaggi non lo tocca. Per leggerli si usa PDF.js (cartella vendor/pdfjs).
 import { t, locale } from './i18n.js';
-import { keepOffline } from './device.js';
-import { ZIPPED } from './pdf-compress.js';
+import { keepOffline, ZIPPED } from './device.js';
 
 const DB = 'gdr-schede-pdf';
 const FILES = 'file'; // id → Blob
@@ -42,16 +41,27 @@ export async function pdfjs() {
 }
 /** Un worker di PDF.js da riusare per molti documenti piccoli (poi: destroy()). */
 export const pdfWorker = async () => new (await pdfjs()).PDFWorker();
+/** Telefoni e tablet: il browser chiude la pagina se usa troppa memoria. */
+export const SMALL_MEMORY = !!globalThis.matchMedia?.('(pointer: coarse)').matches;
+const BIG = 4 * 1048576;
 /** Apre un PDF (Blob) con PDF.js: restituisce il documento. */
 export async function openDocument(blob, worker) {
-  const { getDocument } = await pdfjs();
-  return getDocument({
+  const { getDocument, PDFDataRangeTransport } = await pdfjs();
+  let source;
+  if (blob.size > BIG) { // file grande: si leggono solo i pezzi che servono, invece di tenerlo tutto in memoria
+    const range = new PDFDataRangeTransport(blob.size, null);
+    range.requestDataRange = (from, to) => blob.slice(from, to).arrayBuffer().then((b) => range.onDataRange(from, new Uint8Array(b))).catch(() => task.destroy());
+    source = { range, rangeChunkSize: 262144, disableAutoFetch: true, disableStream: true };
+  } else source = { data: new Uint8Array(await blob.arrayBuffer()) };
+  const task = getDocument({
     ...(worker ? { worker } : {}),
-    data: new Uint8Array(await blob.arrayBuffer()),
+    ...source,
+    ...(SMALL_MEMORY ? { canvasMaxAreaInBytes: 32 * 1048576 } : {}), // immagini enormi: si riducono mentre si aprono
     wasmUrl: new URL('../vendor/pdfjs/wasm/', import.meta.url).href, // immagini delle scansioni (JBIG2, JPEG 2000)
     isEvalSupported: false,
     useSystemFonts: true,
-  }).promise;
+  });
+  return task.promise;
 }
 /** Chiude un documento aperto e libera la memoria (anche il worker di PDF.js). */
 export const closeDocument = (doc) => doc?.loadingTask?.destroy().catch(() => {});
@@ -70,7 +80,9 @@ async function makeThumb(doc) {
   ctx.fillRect(0, 0, cv.width, cv.height);
   await page.render({ canvasContext: ctx, viewport: vp }).promise;
   page.cleanup();
-  return cv.toDataURL('image/jpeg', 0.75);
+  const out = cv.toDataURL('image/jpeg', 0.75);
+  cv.width = 0;
+  return out;
 }
 // PDF caricati prima delle anteprime: si crea la prima volta che servono, uno alla volta
 let queue = Promise.resolve();

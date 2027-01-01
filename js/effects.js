@@ -228,7 +228,7 @@ export async function pickEffect(system, active = [], { conditions = () => [], e
   let first = null; // ciò che sceglie Invio
   const finish = (r) => { result = r; frame.body.closest('form').requestSubmit(); };
   const frame = libraryFrame({
-    title: t('Aggiungi una condizione'), subtitle: t('Tocca quella che ti serve per attivarla, o creane una nuova.'),
+    title: t('Aggiungi una condizione'),
     placeholder: t('Cerca condizione…'),
     onQuery: (x) => { q = x; draw(); },
     onEnter: () => first?.(),
@@ -276,8 +276,10 @@ export async function pickEffect(system, active = [], { conditions = () => [], e
   const mineBox = h('div', { class: 'eff-part' });
   const readyBox = h('div', { class: 'eff-part' });
   const otherBox = h('div', { class: 'eff-col eff-col-eff' }, favBox, mineBox, readyBox);
+  const total = () => manual.length + presets.length + mine.length;
   function draw() {
     first = null;
+    frame.setCount(total() ? String(total()) : '');
     const hit = (e) => !q || normText(`${e.name} ${e.testo || ''}`).includes(q);
     const exh = exhaustion && (!q || normText(t('Indebolimento')).includes(q)) ? [exhaustion] : [];
     favBox.replaceChildren(...group(t('Preferite'), favs.filter(hit), `${readFavs(system).length}/${MAX_FAVS}`));
@@ -303,7 +305,7 @@ export async function pickEffect(system, active = [], { conditions = () => [], e
     h('button', { type: 'button', class: 'btn small', onclick: async () => { await openConditionList(system?.id); load(); draw(); } }, conditionIcon('elenco'), h('span', {}, t('Elenco condizioni'))),
     h('span', { class: 'lib-sp' }),
     h('button', { type: 'button', class: 'btn small primary', onclick: () => finish({ edit: null }) }, icon('plus'), h('span', {}, t('Nuova condizione'))));
-  const open = modal({ cls: 'lib-modal eff-menu', wide: true, outside: true, body: frame.body, actions: [{ label: 'ok', value: true, cls: 'primary sys-hidden' }] });
+  const open = modal({ cls: `lib-modal eff-menu${total() > 7 ? '' : ' eff-few'}`, wide: true, outside: true, body: frame.body, actions: [{ label: 'ok', value: true, cls: 'primary sys-hidden' }] });
   frame.input.blur(); // la tastiera si apre solo se tocchi la ricerca (telefono)
   await open;
   return result;
@@ -367,7 +369,7 @@ export async function chooseCondition(system, current = null) {
       const made = v && v !== 'remove' && myConditions(system).find((c) => favName(c.name) === favName(v.name));
       if (made) finish(conditionRef(made));
     } }, icon('plus'), h('span', {}, t('Nuova condizione')))].filter(Boolean));
-  const open = modal({ cls: 'lib-modal', wide: true, outside: true, body: frame.body, actions: [{ label: 'ok', value: true, cls: 'primary sys-hidden' }] });
+  const open = modal({ cls: 'lib-modal lib-tall', wide: true, outside: true, body: frame.body, actions: [{ label: 'ok', value: true, cls: 'primary sys-hidden' }] });
   frame.input.blur(); // la tastiera si apre solo se tocchi la ricerca (telefono)
   await open;
   return result;
@@ -391,16 +393,20 @@ export async function openConditionList(sysId) {
     const pick = (kind, list) => (show === 'tutte' || show === kind ? list.filter(hit) : []);
     const mine = pick('tue', myConditions(system)), ready = pick('pronte', presets), book = pick('manuale', manual);
     const n = mine.length + ready.length + book.length;
-    frame.setCount(t('{n} condizioni', { n }));
+    const tot = myConditions(system).length + presets.length + manual.length;
+    frame.setCount(!tot ? '' : n === tot ? String(n) : t('{n} di {tot}', { n, tot }));
     const row = (e) => libraryRow({
       badge: badgeOf(e), badgeCls: e.cond || e.preset ? '' : 'mine', name: e.name, q, sub: describe(e, system), clamp: true,
       onClick: e.cond || e.preset ? null : () => edit(e),
-      end: e.cond || e.preset ? null : h('span', { class: 'lib-go lib-edit' }, icon('edit'), h('span', {}, t('Modifica'))), // sempre in vista: le tue si modificano
+      end: e.cond || e.preset ? null : h('span', { class: 'lib-go lib-edit' }, icon('edit')), // sempre in vista: le tue si modificano
     });
     const group = (title, list) => (list.length ? [groupHead(title, list.length), ...list.map(row)] : []);
     const rows = [];
     if (mine.length) rows.push(...group(t('Le tue'), mine));
-    else if (!q && (show === 'tutte' || show === 'tue')) {
+    else if (!q && !tot) {
+      rows.push(h('div', { class: 'lib-empty' }, h('span', { class: 'lib-empty-ico' }, conditionIcon(system?.effects?.icon) || conditionIcon('effetto')),
+        h('p', {}, t('Ancora nessuna condizione: creane una e la ritrovi qui, per tutti i personaggi con questa scheda.'))));
+    } else if (!q && (show === 'tutte' || show === 'tue')) {
       rows.push(groupHead(t('Le tue'), 0), h('div', { class: 'lib-empty small' }, h('p', {}, t('Ancora nessuna: aggiungi quelle della tua campagna (es. Maledetto, Benedetto, Sanguinante).'))));
     }
     rows.push(...group(t('Effetti'), ready), ...group(t('Dal manuale'), book));
@@ -409,9 +415,10 @@ export async function openConditionList(sysId) {
   };
   draw();
   frame.foot.append(
-    btn(t('Nuova condizione'), () => edit(null), { iconName: 'plus', cls: 'small primary' }),
-    h('p', { class: 'lib-note' }, t('Le condizioni che aggiungi si possono scegliere in tutti i personaggi con la scheda {scheda}. Restano salvate su questo dispositivo.', { scheda: sheetName(sysId) })));
-  await modal({ cls: 'lib-modal', wide: true, outside: true, body: frame.body, actions: [{ label: 'ok', value: true, cls: 'primary sys-hidden' }] });
+    h('p', { class: 'lib-note' }, t('Le condizioni che aggiungi si possono scegliere in tutti i personaggi con la scheda {scheda}. Restano salvate su questo dispositivo.', { scheda: sheetName(sysId) })),
+    h('span', { class: 'lib-sp' }),
+    btn(t('Nuova condizione'), () => edit(null), { iconName: 'plus', cls: 'small primary' }));
+  await modal({ cls: `lib-modal${manual.length + presets.length + myConditions(system).length > 7 ? ' lib-tall' : ''}`, wide: true, outside: true, body: frame.body, actions: [{ label: 'ok', value: true, cls: 'primary sys-hidden' }] });
 }
 
 /**

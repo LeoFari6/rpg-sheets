@@ -36,7 +36,7 @@ export async function openSpellList(sysId, { pick = null } = {}) {
 
   const draw = () => {
     const shown = list.filter((s) => (level === 'tutti' || s.level === Number(level)) && (!query || normText(s.name).includes(query)));
-    frame.setCount(list.length ? (shown.length === list.length ? t('{n} incantesimi', { n: list.length }) : t('{n} di {tot}', { n: shown.length, tot: list.length })) : '');
+    frame.setCount(list.length ? (shown.length === list.length ? String(list.length) : t('{n} di {tot}', { n: shown.length, tot: list.length })) : '');
     if (pick) inSheetNote.textContent = t('{n} nella scheda', { n: list.filter((s) => pick.has(s)).length });
     if (!list.length) {
       rowsBox.replaceChildren(h('div', { class: 'lib-empty' },
@@ -161,11 +161,11 @@ export async function openSpellList(sysId, { pick = null } = {}) {
   draw();
   if (pick) frame.foot.append(inSheetNote);
   frame.foot.append(
-    btn(t('Nuovo incantesimo'), () => edit(null), { iconName: 'plus', cls: `small ${pick ? 'ghost' : 'primary'}` }),
     btn(t('Importa CSV'), importCSV, { iconName: 'upload', cls: 'small ghost' }),
     btn(t('Esporta CSV'), exportCSV, { iconName: 'download', cls: 'small ghost' }),
-    h('span', { class: 'lib-sp' }),
     btn(t('Svuota'), clearAll, { iconName: 'trash', cls: 'small ghost danger' }),
+    h('span', { class: 'lib-sp' }),
+    btn(t('Nuovo incantesimo'), () => edit(null), { iconName: 'plus', cls: `small ${pick ? 'ghost' : 'primary'}` }),
     h('p', { class: 'lib-note' }, t('Salvato solo su questo dispositivo: per usarlo anche sul telefono esportalo e importalo lì.')));
-  await modal({ cls: 'lib-modal', wide: true, outside: true, body: frame.body, actions: [{ label: 'ok', value: true, cls: 'primary sys-hidden' }] });
+  await modal({ cls: `lib-modal${list.length > 7 ? ' lib-tall' : ''}`, wide: true, outside: true, body: frame.body, actions: [{ label: 'ok', value: true, cls: 'primary sys-hidden' }] });
 }

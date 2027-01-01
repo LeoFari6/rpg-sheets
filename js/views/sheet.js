@@ -1,4 +1,5 @@
 import { h, icon, toast, modal, confirmDialog, download, menuButton, slugify, setUiDoc, closeMenusOn, calmSpaceOn, copyStyles } from '../ui.js';
+import { pickersOn } from '../select.js';
 import { store } from '../store.js';
 import { allFields, applyRest, hasDawn, Engine, NO_AUTO, autoBlocked, numText } from '../engine.js';
 import { interpolate } from '../formula.js';
@@ -529,6 +530,7 @@ export function renderCharacter(root, id) {
     doc.body.classList.add('floatwin');
     closeMenusOn(doc);
     calmSpaceOn(doc);
+    pickersOn(doc);
     doc.addEventListener('pointerdown', () => setUiDoc(doc), true); // finestre e messaggi si aprono lì
     doc.addEventListener('keydown', undoKey);
     win.addEventListener('pagehide', () => { if (pip?.win === win) { pip = null; setUiDoc(null); } });

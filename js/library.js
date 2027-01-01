@@ -1,6 +1,5 @@
-// Cornice comune delle finestre "elenco" (incantesimi, condizioni): titolo, campo di ricerca
-// grande, filtri a etichette, elenco a righe e una barra in fondo con le azioni.
-// Stesso stile della ricerca nella scheda.
+// Cornice comune di tutte le finestre "elenco" (personaggi, incantesimi, condizioni, concentrazione, ricerca):
+// titolo con il numero accanto, riga di ricerca, filtri, elenco a righe e in fondo le azioni (la principale a destra).
 import { h, icon } from './ui.js';
 import { t } from './i18n.js';
 
@@ -38,19 +37,17 @@ export function libraryFrame({ title, subtitle, placeholder, onQuery, chips, onE
     chipBox = h('div', { class: 'lib-chips', role: 'group' }, btns);
   }
   const body = h('div', { class: 'lib' },
-    h('header', { class: 'lib-head' },
-      h('div', { class: 'lib-title' }, h('h2', {}, title), subtitle ? h('small', {}, subtitle) : null),
-      h('button', { type: 'button', class: 'lib-close', 'aria-label': t('Chiudi'), onclick: (e) => e.currentTarget.closest('dialog').dispatchEvent(new Event('cancel', { cancelable: true })) }, icon('x'))),
-    h('label', { class: 'lib-bar' }, icon('search'), input, count),
+    libraryHead(title, subtitle, count),
+    h('label', { class: 'lib-bar' }, icon('search'), input),
     chipBox,
     list,
     foot);
   return { body, list, foot, input, setCount: (text) => { count.textContent = text; } };
 }
 
-/** Intestazione delle finestre in questo stile: titolo, sottotitolo e × per chiudere. */
-export const libraryHead = (title, subtitle) => h('header', { class: 'lib-head' },
-  h('div', { class: 'lib-title' }, h('h2', {}, title), subtitle ? h('small', {}, subtitle) : null),
+/** Intestazione delle finestre in questo stile: titolo (con il numero accanto), sottotitolo e × per chiudere. */
+export const libraryHead = (title, subtitle, count = null) => h('header', { class: 'lib-head' },
+  h('div', { class: 'lib-title' }, h('h2', {}, title, ' ', count), subtitle ? h('small', {}, subtitle) : null),
   h('button', { type: 'button', class: 'lib-close', 'aria-label': t('Chiudi'), onclick: (e) => e.currentTarget.closest('dialog').dispatchEvent(new Event('cancel', { cancelable: true })) }, icon('x')));
 
 /** Riga dell'elenco: `badge` a sinistra, nome (con la ricerca in evidenza), sotto il dettaglio. */

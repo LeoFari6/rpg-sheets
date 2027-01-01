@@ -157,7 +157,7 @@ export function statusBar({ values, set, spells = () => [], exhaustionMode, sysI
       const typed = frame.input.value.trim();
       const shown = list.filter((s) => !q || normText(s.nome).includes(q));
       const exact = shown.some((s) => normText(s.nome) === q);
-      frame.setCount(list.length ? (shown.length === list.length ? t('{n} a concentrazione', { n: list.length }) : t('{n} di {tot}', { n: shown.length, tot: list.length })) : '');
+      frame.setCount(list.length ? (shown.length === list.length ? String(list.length) : t('{n} di {tot}', { n: shown.length, tot: list.length })) : '');
       const rows = [];
       // un nome scritto che non è nella scheda: si può usare lo stesso
       if (typed && !exact) rows.push(libraryRow({ badge: icon('plus'), badgeCls: 'mine', name: typed, sub: t('Concentrati su {nome}', { nome: typed }), onClick: () => choose(typed), end: h('span', {}) }));
@@ -174,7 +174,7 @@ export function statusBar({ values, set, spells = () => [], exhaustionMode, sysI
       frame.list.replaceChildren(...rows);
     };
     draw();
-    const open = modal({ cls: 'lib-modal lib-narrow', wide: true, outside: true, body: frame.body, actions: [{ label: 'ok', value: () => chosen, cls: 'primary sys-hidden' }] });
+    const open = modal({ cls: 'lib-modal', wide: true, outside: true, body: frame.body, actions: [{ label: 'ok', value: () => chosen, cls: 'primary sys-hidden' }] });
     if (list.length) frame.input.blur(); // con l'elenco non serve la tastiera subito (telefono)
     const r = await open;
     if (r) set('_concentrazione', r);

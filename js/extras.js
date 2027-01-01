@@ -279,7 +279,7 @@ export function renderCompanions(f, ctx, wrap) {
     const v = y.pf_max != null && n >= y.pf_max ? null : n;
     if (k == null) y.pf = v; else if (y.gruppo?.[k]) y.gruppo[k].pf = v;
   };
-  // pillola − numero + con la striscia della salute sotto
+  // pillola − numero + con la striscia della salute sul bordo in basso
   const hpPill = (c, i, k, label) => {
     const cur = pfOf(c, k);
     const step = (d) => {
@@ -329,11 +329,10 @@ export function renderCompanions(f, ctx, wrap) {
     const up = group ? group.filter((g, k) => c.pf_max == null || pfOf(c, k) > 0).length : 0;
     const down = group ? c.pf_max != null && up === 0 : c.pf_max && cur === 0;
     const open = c.aperto || ctx.print;
-    // "+" sotto i PF dell'ultima creatura: ne aggiunge un'altra uguale
-    const moreBtn = !forms && !f.single && !ctx.print && (group?.length || 1) < MAX_COPIES ? h('button', { // (single: es. i veicoli, uno per mini-scheda)
-      type: 'button', class: 'btn ghost sq small comp-more', title: tr('Un\'altra creatura uguale, con i suoi punti ferita'),
-      'aria-label': tr('Un\'altra creatura uguale, con i suoi punti ferita'), onclick: () => addCopy(i),
-    }, icon('plus')) : null;
+    // un'altra creatura uguale (single: es. i veicoli, uno per mini-scheda)
+    const moreBtn = !forms && !f.single && !ctx.print && (group?.length || 1) < MAX_COPIES ? h('button', {
+      type: 'button', class: 'btn ghost small comp-more', title: tr('Un\'altra creatura uguale, con i suoi punti ferita'), onclick: () => addCopy(i),
+    }, icon('plus'), h('span', {}, tr('Un\'altra uguale'))) : null;
     // voci richiudibili (stessa grafica dei sotto-privilegi): nome, matita, descrizione formattata
     const changeEntry = (k, fn) => change(i, (y) => fn(y.voci[k], y.voci, k));
     const entry = (v, k) => h('div', { class: `feat-child comp-voce${v.aperto || ctx.print ? ' open' : ''}` },
@@ -378,56 +377,46 @@ export function renderCompanions(f, ctx, wrap) {
       type: 'button', class: `btn small comp-shape${c.attiva ? ' on' : ''}`, 'aria-pressed': String(!!c.attiva),
       onclick: () => change(i, (y, l) => { const on = !y.attiva; l.forEach((x) => delete x.attiva); if (on) y.attiva = true; }),
     }, conditionIcon('forma'), h('span', {}, c.attiva ? tr('Torna normale') : tr('Assumi la forma'))) : null;
-    // in alto: foto grande a sinistra; a destra nome e tipo, i valori in pillole e i punti ferita
+    const toggle = () => change(i, (y) => { y.aperto = !y.aperto; });
+    // testata uguale da chiusa e da aperta: foto, nome, e a destra i PF (o quante creature restano in piedi) e la forma
+    const side = [
+      !group && (open || c.pf_max != null) ? h('div', { class: 'comp-pf' }, h('span', { class: 'comp-lbl' }, tr(txt.hp || 'PF')), hpPill(c, i, null, c.nome)) : null,
+      group && c.pf_max != null ? h('span', { class: 'comp-mini' }, tr('{a} su {n} in piedi', { a: up, n: group.length })) : null,
+      shapeBtn,
+    ].filter(Boolean);
+    const shown = stats.filter((s) => c[s.key]);
     return h('article', { class: `comp${open ? ' open' : ''}${down ? ' down' : ''}${c.attiva ? ' active' : ''}` },
       h('div', { class: 'comp-top' },
         c.foto && !ctx.print ? zoomable(avatar(c, 'comp-avatar comp-photo', txt.ico), () => openPortrait(c.foto, c.foto__orig, c.nome)) : avatar(c, 'comp-avatar comp-photo', txt.ico),
-        h('div', { class: 'comp-main' },
-          h('div', { class: 'comp-head' },
-            h('button', {
-              type: 'button', class: 'comp-toggle', 'aria-expanded': String(open),
-              onclick: () => change(i, (y) => { y.aperto = !y.aperto; }),
-            }, h('span', { class: 'comp-title' }, h('strong', {}, c.nome, group ? h('span', { class: 'comp-count' }, `×${group.length}`) : null), c.tipo ? h('small', {}, c.tipo) : null),
-              // chiuso: si vedono comunque i PF (o, per un gruppo, quante creature restano in piedi)
-              !open && group && c.pf_max != null ? h('span', { class: 'comp-mini' }, tr('{a} su {n} in piedi', { a: up, n: group.length })) : null,
-              !open && !group && c.pf_max != null ? h('span', { class: 'comp-mini' }, `${cur} / ${c.pf_max}`) : null,
-              icon('down')),
-            editBtn),
-          open ? h('div', { class: 'comp-stats' },
-            stats.filter((s) => c[s.key]).map((s) => (s.shield && c[s.key].length <= 3
-              // valore corto (es. la CA): dentro lo scudo, come nella scheda del personaggio
-              ? h('span', { class: 'comp-chip comp-chip-shield' }, h('span', { class: 'comp-chip-lbl' }, tr(s.short || s.label)), h('span', { class: 'comp-shield' }, shieldIcon(), h('strong', {}, c[s.key])))
-              : h('span', { class: 'comp-chip' }, h('span', { class: 'comp-chip-lbl' }, tr(s.short || s.label)), h('strong', {}, c[s.key] || '—'))))) : null,
-          // PF: pillola con − numero + e, sotto, una striscia sottile col colore della salute
-          open && !group ? h('div', { class: 'comp-group' },
-            h('div', { class: 'comp-pf comp-copy' },
-              h('span', { class: 'comp-chip-lbl' }, tr(txt.hp || 'PF')),
-              hpPill(c, i, null, c.nome)),
-            moreBtn ? h('div', { class: 'comp-group-btns' }, moreBtn) : null) : null,
-          // gruppo: una riga per creatura, numerata, con i suoi PF
-          open && group ? h('div', { class: 'comp-group' },
-            group.map((g, k) => {
-              const label = `${c.nome} ${k + 1}`;
-              return h('div', { class: `comp-pf comp-copy${c.pf_max != null && pfOf(c, k) === 0 ? ' down' : ''}` },
-                h('span', { class: 'comp-copy-n', title: label }, String(k + 1)),
-                hpPill(c, i, k, label),
-                ctx.print ? null : h('button', {
-                  type: 'button', class: 'btn ghost sq small comp-copy-del', title: tr('Togli questa creatura'), 'aria-label': tr('Togli {nome}', { nome: label }),
-                  onclick: () => removeCopy(i, k),
-                }, icon('x')));
-            }),
-            // sotto l'ultima creatura: il "+" e, accanto, l'icona per riportare tutti al massimo (solo se qualcuno è ferito), centrati insieme
-            ctx.print ? null : h('div', { class: 'comp-group-btns' },
-              moreBtn,
-              c.pf_max != null && group.some((g) => g.pf != null) ? h('button', {
-                type: 'button', class: 'btn ghost sq small comp-heal', title: tr('Riporta tutte le creature al massimo dei punti ferita'), 'aria-label': tr('Riporta tutte le creature al massimo dei punti ferita'), onclick: () => healAll(i),
-              }, icon('undo')) : null)) : null)),
-      open ? h('div', { class: 'comp-body' },
-        c.voci.length || !ctx.print ? h('div', { class: 'comp-voci' },
-          c.voci.map(entry),
-          ctx.print ? null : h('div', { class: 'comp-foot' },
-            h('button', { type: 'button', class: 'btn ghost small comp-add-voce', onclick: addEntry }, icon('plus'), h('span', {}, tr('Aggiungi voce'))),
-            shapeBtn)) : null) : null);
+        h('button', { type: 'button', class: 'comp-toggle', 'aria-expanded': String(open), onclick: toggle },
+          h('strong', {}, c.nome, group ? h('span', { class: 'comp-count' }, `×${group.length}`) : null), c.tipo ? h('small', {}, c.tipo) : null),
+        side.length ? h('div', { class: 'comp-side' }, side) : null,
+        editBtn,
+        // la freccia ripete il tocco sul nome: per tastiera e lettori di schermo c'è già quello
+        ctx.print ? null : h('button', { type: 'button', class: 'btn ghost sq small comp-arrow', tabindex: -1, 'aria-hidden': 'true', onclick: toggle }, icon('down'))),
+      open && shown.length ? h('dl', { class: 'comp-stats' }, shown.map((s) => h('div', { class: 'comp-stat' },
+        h('dt', { class: 'comp-lbl' }, tr(s.short || s.label)),
+        // valore corto (es. la CA): dentro lo scudo, come nella scheda del personaggio
+        h('dd', {}, s.shield && c[s.key].length <= 3 ? h('span', { class: 'comp-shield' }, shieldIcon(), h('strong', {}, c[s.key])) : h('strong', {}, c[s.key]))))) : null,
+      // gruppo: una casella per creatura, numerata, con i suoi PF
+      open && group ? h('div', { class: 'comp-group' }, group.map((g, k) => {
+        const label = `${c.nome} ${k + 1}`;
+        return h('div', { class: `comp-pf comp-copy${c.pf_max != null && pfOf(c, k) === 0 ? ' down' : ''}` },
+          h('span', { class: 'comp-copy-n', title: label }, String(k + 1)),
+          hpPill(c, i, k, label),
+          ctx.print ? null : h('button', {
+            type: 'button', class: 'btn ghost sq small comp-copy-del', title: tr('Togli questa creatura'), 'aria-label': tr('Togli {nome}', { nome: label }),
+            onclick: () => removeCopy(i, k),
+          }, icon('x')));
+      })) : null,
+      open && c.voci.length ? h('div', { class: 'comp-voci' }, c.voci.map(entry)) : null,
+      open && !ctx.print ? h('div', { class: 'comp-foot' },
+        h('button', { type: 'button', class: 'btn ghost small comp-add-voce', onclick: addEntry }, icon('plus'), h('span', {}, tr('Aggiungi voce'))),
+        moreBtn,
+        // solo se qualcuno del gruppo è ferito
+        group && c.pf_max != null && group.some((g) => g.pf != null) ? h('button', {
+          type: 'button', class: 'btn ghost small comp-heal', title: tr('Riporta tutte le creature al massimo dei punti ferita'), onclick: () => healAll(i),
+        }, icon('undo'), h('span', {}, tr('Tutte al massimo'))) : null) : null);
   };
 
   const draw = () => {

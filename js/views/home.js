@@ -234,11 +234,11 @@ function openCharacterList(root) {
     menu.firstElementChild.addEventListener('click', () => menu.classList.contains('open') && menu.querySelector('.menu-list').scrollIntoView({ block: 'nearest' })); // le ultime righe
     const el = h('div', { class: 'char-row' },
       h('a', { href: `#/c/${c.id}` }, portrait(c, sys),
-        h('span', { class: 'lib-txt' }, h('strong', {}, pinMark(c), markText(c.name, q)),
-          h('small', {}, [sub, show === 'tutti' ? t(sys?.name) : ''].filter(Boolean).join(' · '))),
+        h('span', { class: 'lib-txt' }, h('strong', {}, markText(c.name, q), pinMark(c)),
+          h('small', {}, [sub, show === 'tutti' && used.length > 1 ? t(sys?.name) : ''].filter(Boolean).join(' · '))),
         h('small', { class: 'char-when' }, relativeTime(c.updatedAt))),
       menu);
-    applyAccent(el, c.options?.accent);
+    applyAccent(el, c.options?.accent); // contorno del ritratto, come nella home
     return el;
   };
   const draw = () => {
@@ -251,11 +251,15 @@ function openCharacterList(root) {
       .filter(({ c, sys, sub }) => { const text = normText(`${c.name} ${sub} ${t(sys?.name) || ''}`); return words.every((w) => text.includes(w)); });
     frame.setCount(rows.length === all.length ? String(all.length) : t('{n} di {tot}', { n: rows.length, tot: all.length }));
     frame.list.replaceChildren(...(rows.length ? rows.map(row) : [h('div', { class: 'lib-empty' }, h('strong', {}, t('Nessun personaggio trovato')))]));
-    frame.foot.replaceChildren(h('span', { class: 'muted small' }, t('Ordina per')),
-      h('div', { class: 'set-seg', role: 'group', 'aria-label': t('Ordina per') }, [['', t('Più recenti')], ['nome', t('Nome')]].map(([k, label]) => h('button', { type: 'button', 'aria-pressed': String((k === 'nome') === byName), onclick: () => { store.setSetting('ordine', k || undefined); draw(); } }, label))));
   };
+  // l'ordine sta accanto alla ricerca, niente barra in fondo
+  const sort = h('select', { class: 'char-sort', 'aria-label': t('Ordina per'), onchange: (e) => { store.setSetting('ordine', e.target.value || undefined); draw(); frame.list.scrollTop = 0; } },
+    [['', t('Più recenti')], ['nome', t('Nome')]].map(([v, label]) => h('option', { value: v, selected: (v === 'nome') === (store.setting('ordine') === 'nome') }, label)));
+  const bar = frame.body.querySelector('.lib-bar');
+  bar.append(sort);
+  frame.foot.remove();
   draw();
-  modal({ cls: 'lib-modal char-list', wide: true, outside: true, body: frame.body, actions: [{ label: 'ok', value: true, cls: 'primary sys-hidden' }] });
+  modal({ cls: 'lib-modal lib-tall char-list', wide: true, outside: true, body: frame.body, actions: [{ label: 'ok', value: true, cls: 'primary sys-hidden' }] });
   if (isPhone()) frame.input.blur(); // la tastiera si apre solo toccando la ricerca
 }
 

@@ -11,11 +11,13 @@ import { t, lang, loadLang } from './i18n.js';
 import { keepAwake, keepData, keepOffline, isInstalled } from './device.js';
 import { cleanUnusedFiles } from './images.js';
 import { gatherActive } from './effects.js';
+import { pickersOn } from './select.js';
 
 document.documentElement.lang = lang;
 
 const root = document.getElementById('app');
 applyTheme();
+pickersOn(document);
 store.onEvent((e) => {
   if (e.type === 'error') toast(e.error, 'error', 6000);
   if (e.type !== 'external') return;

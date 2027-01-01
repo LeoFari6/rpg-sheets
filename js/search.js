@@ -3,6 +3,7 @@
 // Cerca in ciò che la scheda mostra, quindi vale per tutte le schede e anche nella finestra mobile.
 import { h, icon, modal } from './ui.js';
 import { conditionIcon } from './conditions.js';
+import { libraryHead } from './library.js';
 import { t } from './i18n.js';
 
 const norm = (s) => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
@@ -125,7 +126,7 @@ export function highlight(el) {
 export async function openSheetSearch(root, { pick = false, query = '' } = {}) {
   const all = searchTargets(root);
   const tabIcons = (root.classList?.contains('sheet') ? root : root.querySelector?.('.sheet'))?.tabIcons || root.closest?.('.sheet')?.tabIcons || {};
-  const input = h('input', { class: 'srch-input', type: 'search', value: query, placeholder: pick ? t('Cerca la parte della scheda da collegare…') : t('Cerca incantesimi, privilegi, oggetti, abilità…'), 'aria-label': t('Cerca nella scheda'), autocomplete: 'off', enterkeyhint: 'search' });
+  const input = h('input', { class: 'lib-input srch-input', type: 'search', value: query, placeholder: pick ? t('Cerca la parte della scheda da collegare…') : t('Cerca incantesimi, privilegi, oggetti, abilità…'), 'aria-label': t('Cerca nella scheda'), autocomplete: 'off', enterkeyhint: 'search' });
   const list = h('div', { class: 'srch-list', role: 'listbox' });
   const foot = h('div', { class: 'srch-foot' });
   let shown = [];
@@ -146,7 +147,7 @@ export async function openSheetSearch(root, { pick = false, query = '' } = {}) {
       : [];
     active = 0;
     if (!q) {
-      list.replaceChildren(h('div', { class: 'srch-hint' }, icon('search'), h('span', {}, pick ? t('Scrivi un nome: il testo porterà lì con un tocco.') : t('Scrivi un nome: ti porto dove si trova nella scheda.'))));
+      list.replaceChildren(h('div', { class: 'srch-hint' }, h('span', {}, pick ? t('Scrivi un nome: il testo porterà lì con un tocco.') : t('Scrivi un nome: ti porto dove si trova nella scheda.'))));
       foot.textContent = '';
       return;
     }
@@ -180,9 +181,9 @@ export async function openSheetSearch(root, { pick = false, query = '' } = {}) {
   draw();
   const r = await modal({
     outside: true, cls: 'srch-modal',
-    body: h('div', { class: 'srch' },
-      h('label', { class: 'srch-bar' }, icon('search'), input,
-        h('button', { type: 'button', class: 'srch-close', 'aria-label': t('Chiudi'), onclick: (e) => e.currentTarget.closest('dialog').dispatchEvent(new Event('cancel', { cancelable: true })) }, icon('x'))),
+    body: h('div', { class: 'lib srch' },
+      libraryHead(t('Cerca nella scheda')),
+      h('label', { class: 'lib-bar' }, icon('search'), input),
       list, foot),
     // Invio: il risultato evidenziato (il primo, se non ti sei spostato con le frecce)
     actions: [{ label: 'ok', value: () => picked || shown[active] || null, cls: 'primary sys-hidden' }],

@@ -151,7 +151,7 @@ export function calmSpaceOn(doc) {
 export const closeMenusOn = (doc) => doc.addEventListener('click', () => doc.querySelectorAll('.menu.open').forEach((m) => m.classList.remove('open')));
 
 let toastHost = null;
-export function toast(message, kind = 'info', ms = 2600) {
+export function toast(message, kind = 'info', ms = 3400) {
   const doc = uiDoc();
   const host = (toastHost ||= h('div', { id: 'toasts', 'aria-live': 'polite' }));
   // se c'è una finestra aperta, i messaggi vanno sopra di lei (altrimenti restano dietro, oscurati)

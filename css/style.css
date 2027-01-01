@@ -672,7 +672,7 @@ select.hd-pick.manual, .hd-max-input.manual { text-decoration: underline 2px var
 }
 .comp-add { align-self: flex-start; }
 /* foto del compagno: un tondo (o l'iniziale) */
-.comp-avatar { flex: none; width: 2.5rem; height: 2.5rem; border-radius: 18%; object-fit: cover; box-sizing: border-box; border: 2px solid var(--accent); background: var(--bg-2); }
+.comp-avatar { flex: none; width: 2.5rem; height: 2.5rem; border-radius: 28%; object-fit: cover; box-sizing: border-box; border: 2px solid var(--accent); background: var(--bg-2); }
 .comp-avatar-ph { display: grid; place-items: center; border: 0; background: var(--accent-soft); color: var(--accent); font-weight: 650; font-size: 1rem; }
 .comp-avatar-ph :is(.icon, .cond-ico) { width: 50%; height: 50%; }
 .comp-avatar-lg { width: 4.5rem; height: 4.5rem; font-size: 1.6rem; }

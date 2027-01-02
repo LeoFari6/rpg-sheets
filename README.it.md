@@ -40,20 +40,28 @@ I dadi si tirano veri: l'app tiene la scheda in ordine e sempre a portata di man
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/home.png" alt="Home con l'elenco dei personaggi e le schede disponibili"></td>
+    <td width="50%"><img src="docs/images/home.png" alt="Home con i personaggi, la sezione dei PDF e le schede disponibili"></td>
     <td width="50%"><img src="docs/images/dnd-spells.png" alt="Tab Incantesimi con gli slot e l'elenco degli incantesimi per livello"></td>
   </tr>
   <tr>
-    <td align="center"><sub>Home: personaggi, schede e manuali in PDF</sub></td>
+    <td align="center"><sub>Home: personaggi, manuali in PDF e schede</sub></td>
     <td align="center"><sub>Incantesimi: slot, valori da incantatore e incantesimi per livello</sub></td>
   </tr>
   <tr>
+    <td><img src="docs/images/dnd-equipment.png" alt="Tab Equipaggiamento con note, sintonia, quantità e peso degli oggetti"></td>
     <td><img src="docs/images/cyberpunk-sheet.png" alt="Una scheda di Cyberpunk RED con il tema scuro: ruolo e statistiche"></td>
-    <td align="center"><img src="docs/images/mobile.png" width="240" alt="La scheda di D&D sul telefono, con il tema scuro"></td>
   </tr>
   <tr>
-    <td align="center"><sub>Cyberpunk RED, con il tema scuro: ruolo, statistiche e stato delle ferite</sub></td>
-    <td align="center"><sub>Sul telefono</sub></td>
+    <td align="center"><sub>Equipaggiamento: note, sintonia, quantità e peso a colpo d'occhio</sub></td>
+    <td align="center"><sub>Cyberpunk RED, con il tema scuro</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/mobile.png" width="240" alt="La scheda di D&D sul telefono, con il tema scuro"></td>
+    <td align="center"><img src="docs/images/mobile-equipment.png" width="240" alt="L'equipaggiamento sul telefono, con il tema scuro"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>Sul telefono: la scheda</sub></td>
+    <td align="center"><sub>Sul telefono: l'equipaggiamento</sub></td>
   </tr>
 </table>
 
@@ -71,13 +79,15 @@ I dadi si tirano veri: l'app tiene la scheda in ordine e sempre a portata di man
   lanci arrivi subito ai dadi da tirare.
 - **Formule**: scrivi `1d8 + @for_mod` nei danni e il valore resta aggiornato da solo.
   La guida è nelle impostazioni.
+- **Equipaggiamento e incantesimi**: righe compatte che si aprono con un tocco. In D&D il peso
+  trasportato si somma da solo, monete comprese se vuoi.
 - **Comoda da usare**: cerca nella scheda per nome.
 - **Livelli**: sali o scendi di livello con un riepilogo di cosa cambia. Supporta anche
   il multiclasse.
 - **Unità di misura**: in D&D ogni personaggio può usare metri e chili oppure piedi e libbre.
 - **Note di gioco**: appunti, diario delle sessioni, immagini, tabelle e file audio.
 - **Manuali e PDF**: carica manuali, regole della casa o mappe e sfogliali al tavolo. Su schermi larghi si leggono
-  due pagine alla volta, come un libro. Una barra laterale mostra le pagine in piccolo, e i PDF pesanti si possono comprimere.
+  due pagine alla volta, come un libro. Una barra laterale mostra le pagine in piccolo, il testo si può selezionare e copiare, e i PDF pesanti si possono comprimere.
 - **Elenchi personali**: incantesimi e condizioni che aggiungi tu, da usare in tutti i
   personaggi.
 - **Finestra mobile** (computer, Chrome o Edge): una scheda compatta che resta sopra le

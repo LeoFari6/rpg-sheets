@@ -3,7 +3,7 @@
 // arrivano dietro le quinte: il browser ricontrolla questo file a ogni apertura e, se CACHE è cambiato, scarica
 // tutti i file nuovi e poi sostituisce i vecchi in blocco (js/app.js ricarica la pagina o avvisa).
 // Quindi: a ogni modifica di un file dell'app va aumentato il numero di CACHE, o nessuno la vedrà.
-const CACHE = 'gdr-schede-v577';
+const CACHE = 'gdr-schede-v578';
 const EN = './js/i18n-en.js'; // testi inglesi: in cache solo per chi li usa
 // PDF.js, il lettore dei PDF: pesa, quindi si scarica al primo PDF e resta in una cache sua, che gli
 // aggiornamenti dell'app non toccano. Se si aggiorna la cartella vendor/pdfjs va cambiato il numero.

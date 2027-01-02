@@ -40,20 +40,28 @@ doesn't ask you to create an account. It works offline too.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/en/home.png" alt="Home with the character list and the available sheets"></td>
-    <td width="50%"><img src="docs/images/en/dnd-spells.png" alt="Spells tab with spell slots and the spell list by level"></td>
+    <td width="50%"><img src="docs/images/en/home.png" alt="Home with the characters, the PDF section and the available sheets"></td>
+    <td width="50%"><img src="docs/images/en/dnd-spells.png" alt="Spells tab with slots and the spell list by level"></td>
   </tr>
   <tr>
-    <td align="center"><sub>Home: your characters, sheets and PDF manuals</sub></td>
-    <td align="center"><sub>Spells: slots, spellcasting stats and spells by level</sub></td>
+    <td align="center"><sub>Home: characters, PDF rulebooks and sheets</sub></td>
+    <td align="center"><sub>Spells: slots, spellcasting values and spells by level</sub></td>
   </tr>
   <tr>
+    <td><img src="docs/images/en/dnd-equipment.png" alt="Equipment tab with notes, attunement, quantity and weight of each item"></td>
     <td><img src="docs/images/en/cyberpunk-sheet.png" alt="A Cyberpunk RED sheet in the dark theme: role and stats"></td>
-    <td align="center"><img src="docs/images/en/mobile.png" width="240" alt="The D&D sheet on a phone, in the dark theme"></td>
   </tr>
   <tr>
-    <td align="center"><sub>Cyberpunk RED, in the dark theme: role, stats and wound state</sub></td>
-    <td align="center"><sub>On a phone</sub></td>
+    <td align="center"><sub>Equipment: notes, attunement, quantity and weight at a glance</sub></td>
+    <td align="center"><sub>Cyberpunk RED, in the dark theme</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="docs/images/en/mobile.png" width="240" alt="The D&D sheet on a phone, in the dark theme"></td>
+    <td align="center"><img src="docs/images/en/mobile-equipment.png" width="240" alt="Equipment on a phone, in the dark theme"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub>On the phone: the sheet</sub></td>
+    <td align="center"><sub>On the phone: equipment</sub></td>
   </tr>
 </table>
 
@@ -71,12 +79,14 @@ doesn't ask you to create an account. It works offline too.
   straight to the dice to roll.
 - **Formulas**: write `1d8 + @for_mod` in the damage field and the value stays up to date.
   There's a guide in the settings.
+- **Equipment and spells**: compact rows that open with a tap. In D&D the carried weight adds up
+  by itself, coins included if you like.
 - **Quick to use**: search the sheet by name.
 - **Levels**: level up or down with a summary of what changes. Multiclassing is supported too.
 - **Units**: in D&D each character can use meters and kilograms or feet and pounds.
 - **Game notes**: notes, session journal, images, tables and audio files.
 - **Manuals and PDFs**: upload rulebooks, house rules or maps and read them at the table. On wide
-  screens you can read two pages at a time, like a book. A sidebar shows small page previews, and heavy files can be compressed.
+  screens you can read two pages at a time, like a book. A sidebar shows small page previews, text can be selected and copied, and heavy files can be compressed.
 - **Personal lists**: your own spells and conditions, available to every character.
 - **Floating window** (computer, Chrome or Edge): a compact sheet that stays on top of
   other windows, handy next to an online map. PDFs can be opened this way too.

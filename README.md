@@ -79,7 +79,7 @@ doesn't ask you to create an account. It works offline too.
   straight to the dice to roll.
 - **Formulas**: write `1d8 + @for_mod` in the damage field and the value stays up to date.
   There's a guide in the settings.
-- **Equipment and spells**: compact rows that open with a tap. In D&D the carried weight adds up
+- **Attacks, equipment and spells**: compact rows that open with a tap. In D&D the carried weight adds up
   by itself, coins included if you like.
 - **Quick to use**: search the sheet by name.
 - **Levels**: level up or down with a summary of what changes. Multiclassing is supported too.
@@ -95,6 +95,8 @@ doesn't ask you to create an account. It works offline too.
 - **The way you like it**: light or dark theme, English or Italian, and three looks:
   *Printed*, like a paper sheet, *Modern*, with rounded corners and neutral grays, and
   *Minimal*, light and clean for phones and older devices.
+- **Example character**: on first use you can try one already filled in,
+  to edit or delete whenever you want
 - **Backup**: export and import characters as a file (one at a time or all together),
   move them to another device, or print them to PDF.
 

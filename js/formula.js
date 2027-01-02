@@ -7,7 +7,7 @@
 //   operatori      + - * / % ^   == != < > <= >=   && || !
 //   funzioni       floor ceil round abs min max clamp sum count avg if concat pick
 
-import { t } from './i18n.js';
+import { t, lang } from './i18n.js';
 
 export class FormulaError extends Error {
   constructor(message) {
@@ -283,7 +283,7 @@ export function formatValue(v, signed = false) {
   if (Array.isArray(v)) return String(v.length);
   let n = toNum(v);
   n = Math.round(n * 100) / 100;
-  const s = String(n).replace('.', ',');
+  const s = lang === 'it' ? String(n).replace('.', ',') : String(n);
   return signed && n > 0 ? `+${s}` : s.replace('-', '−');
 }
 

@@ -32,7 +32,7 @@ const featureSection = (id, title, tab, extra = {}) => ({
 // lista (equipaggiamento, incantesimi) è così anche sul computer. Per colonna:
 //   brief: sta nel riassunto ('label' = col nome della colonna davanti); quick: si usa anche a riga chiusa
 //   ('line' = su una riga sua, 'wide' = solo sul computer, col titolo `head`); unit: unità nel riassunto; long: nome per esteso nella riga aperta; full: lì occupa tutta la larghezza;
-//   fact: sul computer sta in riga, in una colonna sua larga così
+//   fact: sul computer sta in riga, in una colonna sua larga così (factLabel: col nome davanti); under: lì sta sotto il nome, prima delle note
 const inventoryColumns = (weightLabel) => [
   { key: 'oggetto', label: 'Oggetto', type: 'text', width: 3, emoji: 'icona' }, // emoji facoltativa a sinistra
   { key: 'note', label: 'Note', type: 'notes' },
@@ -478,12 +478,12 @@ export const DND5E = {
     {
       id: 'attacchi', title: 'Attacchi', tab: 'Principale', columns: 1,
       fields: [{
-        key: 'attacchi', label: 'Armi e attacchi', type: 'list', scroll: true,
+        key: 'attacchi', label: 'Armi e attacchi', type: 'list', scroll: true, openRows: 'head',
         columns: [
           { key: 'nome', label: 'Nome', type: 'text', width: 4.5, spellLink: 'incantesimo' }, // l'attacco può essere un incantesimo della scheda
-          { key: 'colpire', label: 'Per colpire', type: 'text', width: 1.6, calc: true, brief: 'label' }, // calc: accetta formule (@comp, @des_mod…) in mezzo al testo,
-          { key: 'danni', label: 'Danni', type: 'text', width: 2, calc: true, brief: 'label' },
-          { key: 'note', label: 'Note', type: 'text', width: 3 },
+          { key: 'colpire', label: 'Per colpire', type: 'text', width: 1.6, calc: true, brief: 'label', fact: '6.5rem' }, // calc: accetta formule (@comp, @des_mod…) in mezzo al testo,
+          { key: 'danni', label: 'Danni', type: 'text', width: 2, calc: true, brief: 'label', fact: '12rem' },
+          { key: 'note', label: 'Note', type: 'text', width: 3, under: true },
         ],
       }],
     },
@@ -846,7 +846,7 @@ export const CYBERPUNK_RED = {
         // umanità massima = EMP × 10 meno la perdita scritta nella lista del cyberware
         { key: 'umanita', label: 'Umanità', type: 'resource', max: 'max(0, @emp * 10 - @um_persa)', span: 2, emphasis: 'primary' },
         { key: 'emp_att', label: 'EMP attuale', type: 'computed', formula: 'floor(min(@umanita, @umanita_max) / 10)', tile: true, sub: 'Umanità ÷ 10' },
-        { key: 'fortuna', label: 'Punti fortuna', type: 'resource', max: '@fort', emphasis: 'compact' },
+        { key: 'fortuna', label: 'Punti fortuna', type: 'resource', max: '@fort', emphasis: 'primary' },
         { key: 'ts_morte', label: 'Tiro salvezza contro morte', type: 'computed', formula: '@cor', tile: true, sub: 'penalità +{@pen_morte}' },
         { key: 'pen_morte', label: 'Penalità ai tiri contro morte', type: 'number', tile: true },
       ],
@@ -876,15 +876,15 @@ export const CYBERPUNK_RED = {
     {
       id: 'armi', title: 'Armi', tab: 'Principale', columns: 1,
       fields: [{
-        key: 'armi', label: '', type: 'list', scroll: true, columns: [
+        key: 'armi', label: '', type: 'list', scroll: true, openRows: 'head', columns: [
           { key: 'arma', label: 'Arma', type: 'text', width: 3, emoji: 'icona' },
-          { key: 'abilita', label: 'Abilità', type: 'select', options: ['', ...CPR_WEAPON_SKILLS.map(([l]) => l)], width: 2 },
-          { key: 'tiro', label: 'Tiro', type: 'computed', formula: weaponRoll, size: 4, brief: 'label' },
-          { key: 'danni', label: 'Danni', type: 'text', size: 5, calc: true, brief: 'label' },
+          { key: 'abilita', label: 'Abilità', type: 'select', options: ['', ...CPR_WEAPON_SKILLS.map(([l]) => l)], width: 2, under: true },
+          { key: 'tiro', label: 'Tiro', type: 'computed', formula: weaponRoll, size: 4, brief: 'label', fact: '3.4rem' },
+          { key: 'danni', label: 'Danni', type: 'text', size: 5, calc: true, brief: 'label', fact: '5.5rem' },
           // caricatore: colpi rimasti / capienza, con − e ↺ (ricarica); "munizioni" è la vecchia colonna a testo
           { key: 'colpi', label: 'Caricatore', type: 'ammo', max: 'caricatore', size: 9.4, quick: 'line' },
-          { key: 'munizioni', label: 'Munizioni', type: 'text', size: 6, ifAny: true },
-          { key: 'rof', label: 'CdF', type: 'number', size: 3.6 },
+          { key: 'munizioni', label: 'Munizioni', type: 'text', size: 6, ifAny: true, under: true },
+          { key: 'rof', label: 'CdF', type: 'number', size: 3.6, fact: '2.6rem' },
           { key: 'note', label: 'Note', type: 'notes' },
         ],
       }],
@@ -943,17 +943,17 @@ export const CYBERPUNK_RED = {
       id: 'cyberware', title: 'Cyberware', tab: 'Equipaggiamento', columns: 4,
       fields: [
         {
-          key: 'cyberware', label: '', type: 'list', span: 4, groupBy: 'parte', addLabel: 'Aggiungi', itemLabel: ['impianto', 'impianti'],
+          key: 'cyberware', label: '', type: 'list', span: 4, groupBy: 'parte', openRows: true, addLabel: 'Aggiungi', itemLabel: ['impianto', 'impianti'],
           // spazi: le opzioni occupate nei gruppi che hanno una capienza ("2/3 spazi" accanto al nome)
           groups: CPR_BODY.map(([value, label, cap, base]) => ({ value, label, ...(cap ? { cap } : {}), ...(base ? { base } : {}) })), slotCol: 'spazi', baseLossCol: 'um', // pezzo di base: interruttore "Installato" sul gruppo e la sua perdita
           columns: [
             { key: 'parte', label: 'Parte del corpo', type: 'number' },
             { key: 'nome', label: 'Cyberware', type: 'text', width: 3, emoji: 'icona' },
             { key: 'dati', label: 'Dati', type: 'text', width: 4, brief: true },
-            { key: 'posizione', label: 'Posizione', type: 'text', width: 2, ifAny: true },
-            { key: 'spazi', label: 'Spazi', title: 'Spazi occupati tra le opzioni (vuoto = 1)', type: 'number', size: 4.6, placeholder: '1' },
-            { key: 'um', label: 'Perdita', title: 'Perdita di umanità', type: 'number', size: 5.5, placeholder: '0', brief: 'label' }, // "0" in grigio: si vede che va riempito
-            { key: 'azione', label: 'In azione', title: 'Si usa in combattimento: compare nelle azioni disponibili', type: 'checkbox' },
+            { key: 'posizione', label: 'Posizione', type: 'text', width: 2, ifAny: true, under: true },
+            { key: 'spazi', label: 'Spazi', title: 'Spazi occupati tra le opzioni (vuoto = 1)', type: 'number', size: 4.6, placeholder: '1', fact: '5rem', factLabel: true },
+            { key: 'um', label: 'Perdita', title: 'Perdita di umanità', type: 'number', size: 5.5, placeholder: '0', brief: 'label', fact: '6rem', factLabel: true }, // "0" in grigio: si vede che va riempito
+            { key: 'azione', label: 'In azione', title: 'Si usa in combattimento: compare nelle azioni disponibili', type: 'checkbox', fact: '5rem' },
             { key: 'note', label: 'Note', type: 'notes' },
           ],
         },
@@ -1006,12 +1006,12 @@ export const CYBERPUNK_RED = {
         { key: 'azioni_net', label: 'Azioni NET', type: 'computed', formula: 'if(@rango >= 10, 5, if(@rango >= 7, 4, if(@rango >= 4, 3, 2)))', tile: true, sub: 'per turno' },
         { key: 'slot_usati', label: 'Slot occupati', type: 'computed', formula: 'count(@programmi.nome)', tile: true, sub: 'su {@slot_deck}' },
         {
-          key: 'programmi', label: 'Programmi', type: 'list', span: 3, scroll: true, columns: [
+          key: 'programmi', label: 'Programmi', type: 'list', span: 3, scroll: true, openRows: 'head', columns: [
             { key: 'nome', label: 'Programma', type: 'text', width: 3 },
             { key: 'classe', label: 'Classe', type: 'text', width: 2, brief: true },
-            { key: 'atk', label: 'ATK', type: 'number', size: 3.6, brief: 'label' },
-            { key: 'def', label: 'DEF', type: 'number', size: 3.6, brief: 'label' },
-            { key: 'rez', label: 'REZ', type: 'number', size: 3.6, brief: 'label' },
+            { key: 'atk', label: 'ATK', type: 'number', size: 3.6, brief: 'label', fact: '3rem' },
+            { key: 'def', label: 'DEF', type: 'number', size: 3.6, brief: 'label', fact: '3rem' },
+            { key: 'rez', label: 'REZ', type: 'number', size: 3.6, brief: 'label', fact: '3rem' },
             { key: 'note', label: 'Note', type: 'notes' },
           ],
         },

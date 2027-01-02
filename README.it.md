@@ -79,7 +79,7 @@ I dadi si tirano veri: l'app tiene la scheda in ordine e sempre a portata di man
   lanci arrivi subito ai dadi da tirare.
 - **Formule**: scrivi `1d8 + @for_mod` nei danni e il valore resta aggiornato da solo.
   La guida è nelle impostazioni.
-- **Equipaggiamento e incantesimi**: righe compatte che si aprono con un tocco. In D&D il peso
+- **Attacchi, equipaggiamento e incantesimi**: righe compatte che si aprono con un tocco. In D&D il peso
   trasportato si somma da solo, monete comprese se vuoi.
 - **Comoda da usare**: cerca nella scheda per nome.
 - **Livelli**: sali o scendi di livello con un riepilogo di cosa cambia. Supporta anche
@@ -96,6 +96,8 @@ I dadi si tirano veri: l'app tiene la scheda in ordine e sempre a portata di man
 - **Come la preferisci**: tema chiaro o scuro, in italiano o in inglese, con tre grafiche:
   *Stampata*, che ricorda una scheda di carta, *Moderna*, con angoli tondi e grigi neutri,
   ed *Essenziale*, leggera e pulita per telefoni e dispositivi datati.
+- **Personaggio di esempio**: alla prima apertura puoi provarne uno già compilato,
+  da modificare o eliminare quando vuoi
 - **Backup**: esporta e importa i personaggi in un file (uno alla volta o tutti
   insieme), spostali su un altro dispositivo, oppure stampali in PDF.
 

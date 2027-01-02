@@ -1316,6 +1316,8 @@ export const EN = {
   "{n} incantesimi": "{n} spells",
   "{n} min fa": "{n} min ago",
   "{n} personaggi": "{n} characters",
+  "Importato: 1 personaggio": "Imported: 1 character",
+  "Prova con un personaggio di esempio": "Try an example character",
   "{n}° livello": "Level {n}",
   "Tutto l'audio": "Whole audio",
   "Durata: {d}": "Length: {d}",

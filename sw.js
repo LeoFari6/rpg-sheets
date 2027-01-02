@@ -3,7 +3,7 @@
 // arrivano dietro le quinte: il browser ricontrolla questo file a ogni apertura e, se CACHE è cambiato, scarica
 // tutti i file nuovi e poi sostituisce i vecchi in blocco (js/app.js ricarica la pagina o avvisa).
 // Quindi: a ogni modifica di un file dell'app va aumentato il numero di CACHE, o nessuno la vedrà.
-const CACHE = 'gdr-schede-v578';
+const CACHE = 'gdr-schede-v580';
 const EN = './js/i18n-en.js'; // testi inglesi: in cache solo per chi li usa
 // PDF.js, il lettore dei PDF: pesa, quindi si scarica al primo PDF e resta in una cache sua, che gli
 // aggiornamenti dell'app non toccano. Se si aggiorna la cartella vendor/pdfjs va cambiato il numero.
@@ -12,7 +12,7 @@ const PDF = ['./vendor/pdfjs/pdf.min.mjs', './vendor/pdfjs/pdf.worker.min.mjs', 
 const ASSETS = [
   './', './manifest.webmanifest', './css/style.css',
   './js/app.js', './js/ui.js', './js/select.js', './js/store.js', './js/theme.js', './js/formula.js', './js/converter.js', './js/units.js', './js/tools.js', './js/pointbuy.js', './js/actions-ref.js',
-  './js/engine.js', './js/systems.js', './js/sheet-render.js', './js/richtext.js', './js/spells.js', './js/images.js', './js/tables.js', './js/i18n.js', './js/cropper.js', './js/audio-trim.js', './js/status.js', './js/conditions.js', './js/icon-data.js', './js/levelup.js', './js/rest.js', './js/device.js', './js/effects.js', './js/settings.js', './js/backgrounds.js', './js/search.js', './js/library.js', './js/extras.js', './js/links.js', './js/rich-editor.js', './js/credits.js', './js/formula-help.js', './js/welcome.js',
+  './js/engine.js', './js/systems.js', './js/sheet-render.js', './js/richtext.js', './js/spells.js', './js/images.js', './js/tables.js', './js/i18n.js', './js/cropper.js', './js/audio-trim.js', './js/status.js', './js/conditions.js', './js/icon-data.js', './js/levelup.js', './js/rest.js', './js/device.js', './js/effects.js', './js/settings.js', './js/backgrounds.js', './js/search.js', './js/library.js', './js/extras.js', './js/links.js', './js/rich-editor.js', './js/credits.js', './js/formula-help.js', './js/welcome.js', './js/example.js',
   './js/views/home.js', './js/views/sheet.js', './js/views/spell-list.js', './js/views/pdf.js', './js/backup.js', './js/pdfs.js', './js/pdf-compress.js', './js/storage.js',
   './icons/icon-64.png', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/logo.png',
   './backgrounds/notte.svg',

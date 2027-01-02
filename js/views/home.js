@@ -4,7 +4,7 @@ import { allFields, defaultValue, Engine, convertMeasures } from '../engine.js';
 import { setFeet, usesFeet } from '../units.js';
 import { applyAccent } from '../theme.js';
 import { withImages, importImages } from '../images.js';
-import { t, tValues } from '../i18n.js';
+import { t, tValues, lang } from '../i18n.js';
 import { openSpellList } from './spell-list.js';
 import { classCount } from '../systems.js';
 import { conditionIcon } from '../conditions.js';
@@ -72,6 +72,7 @@ export function renderHome(root) {
     h('section', { class: 'home-sec' },
       h('div', { class: 'home-sec-head' }, h('h2', {}, t('Personaggi')), h('span', { class: 'count' }, chars.length || '')),
       chars.length ? null : h('p', { class: 'muted intro' }, t('Crea il tuo primo personaggio: scheda di D&D (5ª edizione o 5.5) oppure di Cyberpunk RED. Tutto resta salvato in questo browser.')),
+      chars.length ? null : h('button', { type: 'button', class: 'btn intro-example', onclick: openExample }, icon('eye'), h('span', {}, t('Prova con un personaggio di esempio'))),
       charGrid, more),
 
     pdfSection(root),
@@ -355,6 +356,15 @@ function pickSystem(systems, root) {
   return open;
 }
 
+/** Crea il personaggio di esempio, già compilato, e lo apre. */
+async function openExample() {
+  const { exampleCharacter } = await import('../example.js');
+  const ex = exampleCharacter(lang === 'en');
+  const c = store.createCharacter(ex.systemId, ex.name);
+  store.updateCharacter(c.id, { values: ex.values });
+  location.hash = `#/c/${c.id}`;
+}
+
 async function importFile(root) {
   const file = await pickFile();
   if (!file) return;
@@ -366,8 +376,8 @@ async function importFile(root) {
       try { r.images = await importImages(data.images); } catch (e) { r.warnings.push(t('Immagini non importate: {err}', { err: e.message })); }
     }
     const parts = [];
-    if (r.characters) parts.push(t('{n} personaggi', { n: r.characters }));
-    toast(parts.length ? t('Importati: {cosa}', { cosa: parts.join(', ') }) : t('Niente di nuovo da importare'), 'ok');
+    if (r.characters) parts.push(r.characters === 1 ? t('Importato: 1 personaggio') : t('Importati: {cosa}', { cosa: t('{n} personaggi', { n: r.characters }) }));
+    toast(parts.length ? parts[0] : t('Niente di nuovo da importare'), 'ok');
     if (r.warnings.length) {
       await modal({ title: t('Importazione completata con avvisi'), body: h('ul', {}, r.warnings.map((w) => h('li', {}, w))) });
     }

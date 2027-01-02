@@ -1253,3 +1253,20 @@ test('misure: da metri e chili a piedi e libbre e ritorno, regole ed effetti com
     assert.deepEqual(exhaustionRows(3, '2024'), ['−6 ai tiri di d20, velocità −15 ft']);
   } finally { setFeet(false); }
 });
+
+test('personaggio di esempio: ogni valore ha il suo campo nella scheda, in italiano e in inglese', async () => {
+  const { exampleCharacter } = await import('../js/example.js');
+  const { BUILTIN_SYSTEMS } = await import('../js/systems.js');
+  for (const en of [false, true]) {
+    const ex = exampleCharacter(en);
+    const fields = new Map(BUILTIN_SYSTEMS.find((s) => s.id === ex.systemId).sections.flatMap((s) => s.fields).map((f) => [f.key, f]));
+    for (const [k, v] of Object.entries(ex.values)) {
+      const f = fields.get(k);
+      assert.ok(f || /^m[rao]$/.test(k), `campo sconosciuto: ${k}`);
+      if (f?.type === 'select') assert.ok(f.options.includes(v), `${k}: ${v}`);
+      if (f?.type !== 'list') continue;
+      const cols = new Set([...f.columns.flatMap((c) => [c.key, c.emoji, c.spellLink])]);
+      for (const row of v) for (const c of Object.keys(row)) assert.ok(cols.has(c), `${k}: colonna ${c}`);
+    }
+  }
+});

@@ -1765,12 +1765,13 @@ const FIELD_RENDERERS = {
       if (text) parts.push(text);
       return parts.flatMap((x, i) => (i ? [' · ', x] : [x])).flat();
     };
+    const factOf = (c, s) => (s && c.factLabel ? [`${tr(c.label)} `, h('b', {}, s)] : s);
     // computer: le altre informazioni in colonna, e sotto il nome l'inizio delle note
     const wideOf = (cur) => {
       if (!f.openRows) return [];
       const eng = ctx.getEngine();
-      const text = [...briefCols.filter((c) => !c.fact && c.quick !== 'wide').map((c) => shown(c, cur, eng)), noteOf(cur, f.openRows === 'head' ? 600 : 220)].filter(Boolean).join(' · ');
-      return [text ? h('span', { class: 'row-note' }, text) : '', ...factCols.map((c) => h('span', { class: 'row-fact', title: tr(c.long || c.label) }, shown(c, cur, eng)))];
+      const text = [...cols.filter((c) => c.under || (briefCols.includes(c) && !c.fact && c.quick !== 'wide')).map((c) => shown(c, cur, eng)), noteOf(cur, f.openRows === 'head' ? 600 : 220)].filter(Boolean).join(' · ');
+      return [text ? h('span', { class: 'row-note' }, text) : '', ...factCols.map((c) => h('span', { class: 'row-fact', title: tr(c.long || c.label) }, factOf(c, shown(c, cur, eng))))];
     };
     const rowEl = (row, ri) => {
       const line = styleRow(h('tr', { class: [flagKey && row[flagKey] ? 'row-flag' : '', openRows.has(ri) ? 'open' : ''].filter(Boolean).join(' ') || null }));
@@ -1866,6 +1867,7 @@ const FIELD_RENDERERS = {
             const reload = h('button', { type: 'button', class: 'ammo-btn', title: tr('Ricarica'), 'aria-label': tr('{nome}: ricarica', { nome: label }),
               onclick: () => { updateCell(ri, c.key, ''); cur.value = cap() || ''; } }, '↺');
             td.append(h('div', { class: 'ammo' }, shot, cur, h('span', { class: 'ammo-sep' }, '/'), max, reload));
+            rowUpdaters.push(() => td.classList.toggle('no-ammo', !cap()));
           }
         } else if (c.type === 'number') {
           td.append(h('input', { type: 'number', inputmode: 'decimal', step: 'any', class: 'input num', value: v ?? '', placeholder: c.placeholder ?? (c.quick ? ' ' : null), 'aria-label': tr(c.label), oninput: (e) => { updateCell(ri, c.key, parseNum(e.target.value)); if (groupCol && c.key === f.slotCol) drawCounts(); } }));
@@ -2106,8 +2108,8 @@ const FIELD_RENDERERS = {
         : h('th', { title: tr(c.title) || null, class: c.type === 'checkbox' ? 'th-check' : c.type === 'number' ? 'th-num' : null }, tr(c.label) || c.key))), h('th', {}, ''))));
       // openRows 'head': sul computer i titoli delle colonne che si vedono a riga chiusa
       if (f.openRows === 'head' && !ctx.print) {
-        head.append(h('tr', { class: 'rows-head' }, h('th', {}, tr(cols[0].label)),
-          cols.filter((c) => c.quick).map((c) => h('th', { class: `cell-${c.type}` }, tr(c.head || c.label))), h('th', { class: 'cell-more' })));
+        head.append(styleRow(h('tr', { class: 'rows-head' }, h('th', {}, h('span', {}, tr(cols[0].label)), factCols.map((c) => h('span', { title: tr(c.title) || null }, tr(c.label)))),
+          cols.filter((c) => c.quick).map((c) => h('th', { class: `cell-${c.type}` }, tr(c.head || c.label))), h('th', { class: 'cell-more' }))));
       }
       const tbody = h('tbody', {}, entries.map(({ row, ri }) => rowEl(row, ri)));
       const wrap = h('div', { class: 'table-wrap' }, h('table', { class: `list${scroll ? ' list-scroll' : ''}${twoUp ? ' print-two' : ''}` }, entries.length ? head : null, tbody));

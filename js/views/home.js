@@ -1,6 +1,7 @@
 import { h, icon, modal, toast, confirmDialog, download, pickFile, menuButton, relativeTime, slugify } from '../ui.js';
 import { store, MAX_PINNED } from '../store.js';
-import { allFields, defaultValue, Engine } from '../engine.js';
+import { allFields, defaultValue, Engine, convertMeasures } from '../engine.js';
+import { setFeet, usesFeet } from '../units.js';
 import { applyAccent } from '../theme.js';
 import { withImages, importImages } from '../images.js';
 import { t, tValues } from '../i18n.js';
@@ -15,7 +16,6 @@ import { backupDue } from '../backup.js';
 import { libraryFrame, markText, normText } from '../library.js';
 import { isPhone } from '../device.js';
 import { listPdfs, addPdf, updatePdf, deletePdf, getPdfFile } from '../pdfs.js';
-import { partySection } from './party.js';
 import { pdfHref, pdfCoverContent, compressDialog, offerCompress, floatPdfButton } from './pdf.js';
 
 async function exportBackup() {
@@ -25,7 +25,7 @@ async function exportBackup() {
 }
 // Una riga in cima alla home, solo se il backup manca da 15 giorni e qualcosa è cambiato: × la toglie per altri 15.
 function backupReminder(root) {
-  const due = backupDue({ items: [...store.characters(), ...store.parties()], last: store.setting('backup'), seen: store.setting('backupVisto') });
+  const due = backupDue({ items: store.characters(), last: store.setting('backup'), seen: store.setting('backupVisto') });
   if (!due) return null;
   const when = due.days === null ? t('Nessun backup recente') : due.days === 0 ? t('Ultimo backup: oggi') : due.days === 1 ? t('Ultimo backup: ieri') : t('Ultimo backup: {n} giorni fa', { n: due.days });
   return h('aside', { class: 'backup-note', 'aria-label': t('Promemoria del backup') },
@@ -39,6 +39,7 @@ function backupReminder(root) {
 const MAX_VISIBLE = 5;
 
 export function renderHome(root) {
+  setFeet(false); // le misure sono una scelta di ogni personaggio
   const chars = store.characters();
   const builtins = store.systems();
   // l'ordine è quello delle schede incluse: D&D 5e, D&D 5.5, Cyberpunk RED
@@ -57,7 +58,7 @@ export function renderHome(root) {
       h('button', { type: 'button', class: 'btn ghost sq', title: t('Impostazioni'), 'aria-label': t('Impostazioni'), onclick: openSettings }, icon('gear'))));
 
   const charGrid = h('div', { class: 'cards' },
-    h('button', { type: 'button', class: 'card card-new', onclick: () => newCharacter() }, icon('plus'), h('span', {}, t('Nuovo personaggio'))),
+    h('button', { type: 'button', class: 'card card-new', onclick: () => newCharacter(null, root) }, icon('plus'), h('span', {}, t('Nuovo personaggio'))),
     chars.slice(0, MAX_VISIBLE).map((c) => characterCard(c, root)));
   const more = chars.length > MAX_VISIBLE
     ? h('button', { type: 'button', class: 'btn small ghost show-all', onclick: () => openCharacterList(root) },
@@ -71,12 +72,11 @@ export function renderHome(root) {
       chars.length ? null : h('p', { class: 'muted intro' }, t('Crea il tuo primo personaggio: scheda di D&D (5ª edizione o 5.5) oppure di Cyberpunk RED. Tutto resta salvato in questo browser.')),
       charGrid, more),
 
+    pdfSection(root),
+
     h('section', { class: 'home-sec' },
       h('div', { class: 'home-sec-head' }, h('h2', {}, t('Schede'))),
-      h('div', { class: 'picks' }, builtins.map((s) => pickCard(s)))),
-
-    pdfSection(root),
-    partySection()));
+      h('div', { class: 'picks' }, pickCards(builtins)))));
   reopenSettings(openSettings); // dopo un cambio di lingua
 }
 
@@ -160,16 +160,34 @@ function listGroup(s) {
   };
 }
 
-// Le schede incluse hanno tutte la stessa importanza, una sotto l'altra; ⋯ apre il loro menu.
-function pickCard(s) {
+// Le schede incluse, una sotto l'altra; ⋯ apre il loro menu. Le edizioni dello stesso gioco (`family`)
+// stanno in un riquadro solo: il nome del gioco in alto e una riga per edizione.
+function byFamily(systems) {
+  const groups = [];
+  for (const s of systems) {
+    const g = s.family && groups.find((x) => x[0].family === s.family);
+    if (g) g.push(s); else groups.push([s]);
+  }
+  return groups;
+}
+
+function pickCards(systems) {
+  const title = (s, name) => h('h3', { class: s.icon ? 'pick-h-ico' : null }, s.icon ? conditionIcon(s.icon) : null, t(name));
+  return byFamily(systems).map((g) => h('article', { class: `pick${g.length > 1 ? ' pick-group' : ''}${g[0].theme ? ` ${g[0].theme}` : ''}` },
+    g.length > 1
+      ? [title(g[0], g[0].family), g.map((s) => h('div', { class: 'pick-ed' }, pickRow(s, h('span', { class: 'pick-ed-name' }, t(s.edition)))))]
+      : pickRow(g[0], title(g[0], g[0].name))));
+}
+
+function pickRow(s, name) {
   const items = sheetMenu(s);
-  return h('article', { class: `pick${s.theme ? ` ${s.theme}` : ''}` },
-    h('button', { type: 'button', class: 'pick-body', onclick: () => newCharacter(s.id) },
-      h('h3', { class: s.icon ? 'pick-h-ico' : null }, s.icon ? conditionIcon(s.icon) : null, t(s.name)),
+  return [
+    h('button', { type: 'button', class: 'pick-body', 'aria-label': `${t('Nuovo personaggio')}: ${t(s.name)}`, onclick: () => newCharacter(s.id) },
+      name,
       h('span', { class: 'pick-cta' }, icon('plus'), t('Nuovo personaggio'))),
     items.length
       ? menuButton(items, { title: t('Azioni per {nome}', { nome: t(s.name) }) })
-      : h('span', { class: 'pick-gear-sp', 'aria-hidden': 'true' })); // spazio vuoto: le schede restano allineate
+      : h('span', { class: 'pick-gear-sp', 'aria-hidden': 'true' })]; // spazio vuoto: le schede restano allineate
 }
 
 function subtitle(c, sys) {
@@ -279,12 +297,12 @@ function characterCard(c, root) {
 
 // Nuovo personaggio: si crea subito (il nome si scrive poi nella scheda, già selezionato).
 // Dalla card "Nuovo personaggio" si sceglie solo la scheda; dalle schede in basso nemmeno quella.
-async function newCharacter(preselected) {
+async function newCharacter(preselected, root) {
   let sysId = preselected && store.system(preselected) ? preselected : null;
   let name = '';
   if (!sysId) {
     const ordered = store.systems();
-    const picked = ordered.length === 1 ? { id: ordered[0].id } : await pickSystem(ordered);
+    const picked = ordered.length === 1 ? { id: ordered[0].id } : await pickSystem(ordered, root);
     if (!picked?.id) return;
     sysId = picked.id;
     name = picked.name || '';
@@ -297,6 +315,7 @@ async function newCharacter(preselected) {
   const c = store.createCharacter(sysId, pre.name || t('Nuovo personaggio'));
   if (pre.options && Object.keys(pre.options).length) store.updateCharacter(c.id, { options: pre.options });
   for (const [k, v] of Object.entries(pre.values || {})) store.setValue(c.id, k, v);
+  if (usesFeet(pre.values)) for (const [k, v] of Object.entries(convertMeasures(sys, {}, true))) store.setValue(c.id, k, v); // es. velocità 30 ft
   // nome non ancora scritto: nella scheda è già selezionato, basta scrivere.
   // Se esci senza cambiare niente, il personaggio non viene tenuto (vedi store.markFresh).
   if (!pre.name) {
@@ -309,20 +328,26 @@ async function newCharacter(preselected) {
 // Scelta della scheda per un nuovo personaggio: una riga per scheda, con il suo carattere
 // (lo stesso della home) e una riga di descrizione. Un tocco la sceglie.
 // Il titolo "Nuovo personaggio" si può riscrivere: diventa il nome. Restituisce { id, name } o null.
-function pickSystem(systems) {
+// In fondo si può invece importare un file, come dalle impostazioni.
+function pickSystem(systems, root) {
   let chosen = null;
   // Invio: chiude la tastiera, la scheda si sceglie toccandola
   const { input: nameInput, el: nameHead } = nameTitle('', (e) => e.target.blur());
-  const row = (s) => h('button', { type: 'button', class: `sys-opt${s.theme ? ` ${s.theme}` : ''}`, onclick: (e) => { chosen = s.id; e.currentTarget.closest('form').requestSubmit(); } },
-    h('span', { class: 'sys-opt-txt' }, h('strong', { class: `sys-opt-name${s.icon ? ' pick-h-ico' : ''}` }, s.icon ? conditionIcon(s.icon) : null, t(s.name))),
+  const title = (s, name) => h('strong', { class: `sys-opt-name${s.icon ? ' pick-h-ico' : ''}` }, s.icon ? conditionIcon(s.icon) : null, t(name));
+  const row = (s, name) => h('button', { type: 'button', class: `sys-opt${s.theme ? ` ${s.theme}` : ''}`, 'aria-label': t(s.name), onclick: (e) => { chosen = s.id; e.currentTarget.closest('form').requestSubmit(); } },
+    h('span', { class: 'sys-opt-txt' }, name),
     h('span', { class: 'sys-opt-go' }, icon('plus')));
   const open = modal({
     body: h('div', { class: 'stack gap' },
       nameHead,
-      h('p', { class: 'muted small' }, t('Con quale scheda?')),
-      h('div', { class: 'sys-opts' }, systems.map(row))),
+      h('div', { class: 'sys-opts' }, byFamily(systems).map((g) => (g.length > 1
+        ? h('div', { class: `sys-group${g[0].theme ? ` ${g[0].theme}` : ''}` }, title(g[0], g[0].family), g.map((s) => row(s, h('span', { class: 'sys-ed-name' }, t(s.edition)))))
+        : row(g[0], title(g[0], g[0].name)))))),
     outside: true,
-    actions: [{ label: t('Annulla'), value: null }, { label: 'ok', value: () => (chosen ? { id: chosen, name: nameInput.value.trim() } : null), cls: 'primary sys-hidden' }],
+    actions: [
+      // il file si sceglie durante il tocco: dopo la chiusura alcuni browser non aprirebbero la scelta
+      { label: [icon('upload'), t('Importa (.json)')], cls: 'ghost sys-import', value: () => { importFile(root); return null; } },
+      { label: t('Annulla'), value: null }, { label: 'ok', value: () => (chosen ? { id: chosen, name: nameInput.value.trim() } : null), cls: 'primary sys-hidden' }],
   });
   nameInput.blur(); // la tastiera si apre solo se tocchi il nome
   return open;
@@ -340,7 +365,6 @@ async function importFile(root) {
     }
     const parts = [];
     if (r.characters) parts.push(t('{n} personaggi', { n: r.characters }));
-    if (r.parties) parts.push(r.parties === 1 ? t('1 gruppo') : t('{n} gruppi', { n: r.parties }));
     toast(parts.length ? t('Importati: {cosa}', { cosa: parts.join(', ') }) : t('Niente di nuovo da importare'), 'ok');
     if (r.warnings.length) {
       await modal({ title: t('Importazione completata con avvisi'), body: h('ul', {}, r.warnings.map((w) => h('li', {}, w))) });

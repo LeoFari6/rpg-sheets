@@ -4,6 +4,8 @@
 // I dati salvati (es. il nome della classe) restano sempre in italiano, così le formule
 // funzionano in entrambe le lingue: si traducono solo quando si mostrano.
 
+import { localMeasures } from './units.js';
+
 // traduzioni inglesi: si scaricano solo quando servono (vedi loadLang)
 let EN = {};
 
@@ -56,7 +58,8 @@ const fill = (s, vars) => (vars ? s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ?
 export function t(s, vars) {
   if (s === undefined || s === null || s === '') return s ?? '';
   const str = String(s);
-  return fill(lang === 'en' ? (EN[str] ?? str) : str, vars);
+  const text = lang === 'en' ? (EN[str] ?? str) : str;
+  return fill(/pied/i.test(str) ? text : localMeasures(text), vars); // il convertitore parla di entrambe le misure: resta com'è
 }
 
 // Valori salvati che si mostrano tradotti (classi, caratteristiche…) anche dentro frasi

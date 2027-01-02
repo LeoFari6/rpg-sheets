@@ -212,15 +212,6 @@ export function download(filename, data, type = 'application/json') {
   setTimeout(() => URL.revokeObjectURL(url), data instanceof Blob ? 60000 : 1000); // i file grandi ci mettono di più
 }
 
-/** Come pickFile, ma se ne possono scegliere più di uno: restituisce un elenco. */
-export function pickFiles(accept = '.json,application/json,.txt,text/plain') {
-  return new Promise((resolve) => {
-    const input = h('input', { type: 'file', accept, multiple: true, style: { display: 'none' } });
-    input.addEventListener('change', () => { resolve([...input.files]); input.remove(); });
-    uiDoc().body.append(input);
-    input.click();
-  });
-}
 export function pickFile(accept = '.json,application/json,.txt,text/plain') { // .txt: personaggi inviati da Android
   return new Promise((resolve) => {
     const input = h('input', { type: 'file', accept, style: { display: 'none' } });

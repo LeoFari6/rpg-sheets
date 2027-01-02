@@ -5,6 +5,7 @@
 import { h, icon, modal, toast, uiDoc } from './ui.js';
 import { libraryFrame, libraryRow, normText } from './library.js';
 import { t } from './i18n.js';
+import { localMeasures } from './units.js';
 import { CONDITIONS, allConditions, conditionInfo, conditionIcon } from './conditions.js';
 import { effectList, editEffect, pickEffect, presetOf, modsSummary, effectChip, passRounds } from './effects.js';
 import { durationOf } from './engine.js';
@@ -31,7 +32,7 @@ export const MAX_EXHAUSTION = 6;
 export function exhaustionRows(n, mode) {
   if (mode !== '2024') return EXHAUSTION.slice(1, n + 1).map((e) => t(e));
   if (n >= MAX_EXHAUSTION) return [t('Morte')];
-  return n ? [t('−{d} ai tiri di d20, velocità −{v} m', { d: 2 * n, v: String(1.5 * n).replace('.', ',') })] : [];
+  return n ? [t('−{d} ai tiri di d20, velocità −{v}', { d: 2 * n, v: localMeasures(`${String(1.5 * n).replace('.', ',')} m`) })] : [];
 }
 
 /** La durata di un incantesimo richiede concentrazione? (es. "Concentrazione, fino a 1 minuto") */
@@ -306,7 +307,8 @@ export function concentrationCheck({ spell, damage, save, onFail, dcMax }) {
       h('button', { type: 'button', class: 'btn small', onclick: () => { close(); onFail(); } }, t('Fallito')),
       h('button', { type: 'button', class: 'btn small primary', onclick: close }, t('Riuscito'))));
   alertEl = el;
-  uiDoc().body.append(el); // anche nella finestra mobile della scheda
+  // anche nella finestra mobile della scheda, e sopra il pannello dello stato se è aperto
+  (uiDoc().querySelector('dialog.st-panel[open]') || uiDoc().body).append(el);
   return el;
 }
 /** Toglie l'avviso (es. cambiando pagina). */

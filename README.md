@@ -73,13 +73,10 @@ doesn't ask you to create an account. It works offline too.
   There's a guide in the settings.
 - **Quick to use**: search the sheet by name.
 - **Levels**: level up or down with a summary of what changes. Multiclassing is supported too.
+- **Units**: in D&D each character can use meters and kilograms or feet and pounds.
 - **Game notes**: notes, session journal, images, tables and audio files.
 - **Manuals and PDFs**: upload rulebooks, house rules or maps and read them at the table. On wide
   screens you can read two pages at a time, like a book. A sidebar shows small page previews, and heavy files can be compressed.
-- **Parties, for game masters**: create a party for each campaign, load your players'
-  character files together and compare defenses, passive senses, saving throws and
-  languages on one page. Sheets open read-only. Keep private notes on each character and
-  run encounters with initiative order, turns and hit points.
 - **Personal lists**: your own spells and conditions, available to every character.
 - **Floating window** (computer, Chrome or Edge): a compact sheet that stays on top of
   other windows, handy next to an online map. PDFs can be opened this way too.

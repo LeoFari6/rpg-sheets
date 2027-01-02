@@ -2,6 +2,7 @@
 // calcola i valori derivati e risolve i riferimenti @campo.
 import { compile, evaluate, toNum, isTruthy, FormulaError, syntaxError } from './formula.js';
 import { t, lang } from './i18n.js';
+import { inFeet, usesFeet, convertText, convertNumber, METRIC, IMPERIAL } from './units.js';
 
 export const KEY_RE = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
 
@@ -65,10 +66,19 @@ export const activeEffects = (values) => (Array.isArray(values?._effetti)
 export const NO_AUTO = '_no_auto';
 export const autoBlocked = (values) => !!values?.[NO_AUTO];
 
-/** Modifiche valide di un effetto: [{ key, val }] con val diverso da zero (al massimo due decimali: la velocità va anche a 1,5 m). */
-export const effectMods = (e) => (Array.isArray(e?.mods) ? e.mods : [])
+// statistica che si misura in metri o piedi. Un effetto creato in piedi ha `ft: true`, così vale su qualunque scheda
+const LENGTH_KEY = 'velocita';
+/**
+ * Modifiche valide di un effetto: [{ key, val }] con val diverso da zero (al massimo due decimali: la velocità va anche a 1,5 m).
+ * `feet`: misure in cui leggerle (di base quelle della scheda aperta).
+ */
+export const effectMods = (e, feet = inFeet()) => (Array.isArray(e?.mods) ? e.mods : [])
+  .map((m) => (m?.key === LENGTH_KEY && !!e.ft !== feet ? { ...m, val: convertNumber(Number(m.val) || 0, 'm', feet) } : m))
   .map((m) => ({ key: String(m?.key || ''), val: Math.max(-MAX_MOD, Math.min(MAX_MOD, Math.round((Number(m?.val) || 0) * 100) / 100)) }))
   .filter((m) => KEY_RE.test(m.key) && m.val);
+
+/** Da salvare con un effetto: in che misure è scritta la velocità, se la cambia. */
+export const modsUnit = (mods) => (inFeet() && mods.some((m) => m.key === LENGTH_KEY) ? { ft: true } : {});
 
 /** Moltiplicazioni di un effetto pronto: [{ key, mul }], per i campi di testo con un numero (es. velocità "9 m" × 2). */
 export const effectMuls = (e) => (Array.isArray(e?.mods) ? e.mods : [])
@@ -121,7 +131,7 @@ export class Engine {
       for (const e of autoBlocked(this.values) ? [] : activeEffects(this.values)) {
         // effetto pronto: contano le modifiche scritte nella scheda (aggiornate anche per quelli già attivi)
         const src = (e.preset && this.system?.effects?.presets?.find((p) => p.id === e.preset)) || e;
-        for (const m of [...effectMods(src), ...effectMuls(src)]) {
+        for (const m of [...effectMods(src, usesFeet(this.values)), ...effectMuls(src)]) {
           if (!this.bonuses.has(m.key)) this.bonuses.set(m.key, []);
           this.bonuses.get(m.key).push({ id: e.id, name: String(e.name).trim(), val: m.val || 0, ...(m.mul ? { mul: m.mul } : {}) });
         }
@@ -188,7 +198,7 @@ export class Engine {
       return (this.raw(f) || []).map((r) => this.rowValue(f, r, col));
     }
     let f = this.fields.get(name);
-    if (f) return this.value(f);
+    if (f) return this.switchedOff(name) ? 0 : this.value(f);
     const m = /^(.*)_(mod|max|level)$/.exec(name);
     if (m && (f = this.fields.get(m[1]))) {
       if (m[2] === 'mod' && f.type === 'stat') return this.mod(f);
@@ -196,6 +206,11 @@ export class Engine {
       if (m[2] === 'level' && f.type === 'skill') return toNum(this.raw(f));
     }
     throw new FormulaError(t('Campo @{nome} inesistente', { nome: name }));
+  }
+
+  /** Campo tolto dal giocatore con "Personalizza" (es. una moneta che non usa): non conta nei calcoli. */
+  switchedOff(key) {
+    return Object.values(this.values._sezioni || {}).some((s) => s?.[key]?.hidden);
   }
 
   rawNumberish(f) {
@@ -284,12 +299,6 @@ export class Engine {
     return r.ok ? r.value : true;
   }
 }
-
-/** Il peso/ingombro è attivo per questo personaggio? (di base sì) */
-export const weightEnabled = (options) => !options?.noWeight;
-
-/** Il modello contiene campi o colonne legati al peso? */
-export const hasWeight = (system) => allFields(system).some((f) => f.weight || (f.columns || []).some((c) => c.weight));
 
 const restName = (kind) => (kind === 'breve' ? t('Riposo breve') : kind === 'lungo' ? t('Riposo lungo') : kind);
 
@@ -608,6 +617,36 @@ export function listTotals(f, rows) {
     if (f.countExclude && r[f.countExclude.key]) out.exclude++;
     else if (!Number(r[f.groupBy])) out.base++;
     else { out.rest++; if (r[f.countCheck?.key]) out.check++; }
+  }
+  return out;
+}
+
+/**
+ * Passa un personaggio a metri e chili o a piedi e libbre: restituisce { chiave: nuovo valore } con la scelta e i valori
+ * da riscrivere (campi, colonne e mini-schede con `measure`). Note e descrizioni restano come le hai scritte.
+ */
+export function convertMeasures(system, values, feet) {
+  const out = { misure: feet ? IMPERIAL : undefined };
+  const conv = (kind, v) => {
+    if (v === undefined || v === null || v === '') return v;
+    if (kind === 'kg') return Number.isFinite(Number(v)) ? convertNumber(v, 'kg', feet) : v;
+    return convertText(v, feet);
+  };
+  const row = (cols, r) => {
+    const next = { ...r };
+    for (const c of cols) if (c.measure && c.key in next) next[c.key] = conv(c.measure, next[c.key]);
+    return next;
+  };
+  for (const f of allFields(system)) {
+    const v = values[f.key];
+    const cols = (f.type === 'list' ? f.columns : f.type === 'companions' ? f.stats : null) || [];
+    if (cols.some((c) => c.measure) && Array.isArray(v) && v.length) out[f.key] = v.map((r) => row(cols, r));
+    else if (f.measure && f.type === 'text') {
+      const next = conv(f.measure, v === undefined ? defaultValue(f) : v);
+      out[f.key] = next === f.default ? undefined : next;
+    } else if (f.measure && values._manuale?.[f.key] !== undefined) {
+      out._manuale = { ...(out._manuale || values._manuale), [f.key]: conv(f.measure, values._manuale[f.key]) };
+    }
   }
   return out;
 }

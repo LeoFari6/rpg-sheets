@@ -1,7 +1,8 @@
 import { h, icon, toast, modal, confirmDialog, download, menuButton, slugify, setUiDoc, closeMenusOn, calmSpaceOn, copyStyles } from '../ui.js';
 import { pickersOn } from '../select.js';
 import { store } from '../store.js';
-import { allFields, applyRest, hasDawn, Engine, NO_AUTO, autoBlocked, numText } from '../engine.js';
+import { allFields, applyRest, hasDawn, Engine, NO_AUTO, autoBlocked, numText, convertMeasures } from '../engine.js';
+import { setFeet, usesFeet } from '../units.js';
 import { interpolate } from '../formula.js';
 import { renderSheet, compactSystem } from '../sheet-render.js';
 import { applyAccent } from '../theme.js';
@@ -50,27 +51,6 @@ export function closePip(keepId) {
   setUiDoc(null);
   try { w.close(); } catch { /* già chiusa */ }
 }
-// ---- sola lettura (personaggi del gruppo) -------------------------------------------
-// Si ferma davvero ogni modifica (non solo l'aspetto): un campo non prende il cursore,
-// non riceve testo e i suoi pulsanti non rispondono.
-// `free`: cosa resta utilizzabile; `text`: avviso quando si prova a modificare.
-export function guardLock(root, { free, text }) {
-  const isLocked = (el) => !!el?.closest?.('.sheet') && !el.closest(free);
-  let hint = 0;
-  const say = () => { if (Date.now() - hint > 4000) { hint = Date.now(); toast(text); } };
-  for (const type of ['pointerdown', 'mousedown', 'touchstart', 'wheel']) root.addEventListener(type, (e) => { if (isLocked(e.target)) e.stopImmediatePropagation(); }, { capture: true, passive: true });
-  // casella contornata da un effetto: il tocco fuori dai valori apre l'effetto anche in sola lettura
-  const effBox = (e) => e.type === 'click' && e.target.closest?.('.f.tile.has-eff, .has-eff .stat-box, .has-eff .skill-row') && !e.target.closest('input, select, textarea, button, a, [tabindex]');
-  const stop = (e) => { if (!isLocked(e.target) || effBox(e)) return; e.preventDefault(); e.stopImmediatePropagation(); say(); };
-  for (const type of ['click', 'beforeinput', 'paste', 'drop', 'change']) root.addEventListener(type, stop, true);
-  root.addEventListener('focusin', (e) => {
-    if (!isLocked(e.target) || !e.target.matches('input, select, textarea, [contenteditable]')) return;
-    e.target.blur();
-    say();
-  }, true);
-  root.addEventListener('keydown', (e) => { if (isLocked(e.target) && (e.target.matches('input, select, textarea, [contenteditable]') || e.key !== 'Tab')) { e.preventDefault(); e.stopImmediatePropagation(); say(); } }, true);
-}
-
 // toccando la pagina, finestre e messaggi tornano a comparire qui (non nella finestra mobile)
 document.addEventListener('pointerdown', () => setUiDoc(null), true);
 
@@ -94,6 +74,8 @@ function undoKey(e) {
   currentUndo();
 }
 document.addEventListener('keydown', undoKey);
+
+const SMALL = '(max-width: 760px)'; // telefono: lo stato del personaggio sta tutto nel pulsante rotondo
 
 // danni subiti mentre ci si concentra: si sommano per un attimo (es. − tenuto premuto)
 const damage = { total: 0, timer: 0 };
@@ -194,6 +176,7 @@ export function renderCharacter(root, id) {
     root.append(h('main', { class: 'empty' }, h('h1', {}, t('Personaggio non trovato')), h('a', { class: 'btn', href: '#/' }, t('Torna alla home'))));
     return;
   }
+  setFeet(usesFeet(c.values)); // i testi dell'app seguono le misure del personaggio
   const sys = store.system(c.systemId);
   if (!sys) {
     root.append(h('main', { class: 'empty' },
@@ -437,25 +420,54 @@ export function renderCharacter(root, id) {
     fabCount.textContent = String(n);
     fabCount.hidden = !n;
   }
+  // sul telefono il pannello ha anche i punti ferita (gli stessi della scheda) e le caratteristiche da leggere
+  const quickView = () => {
+    if (!hpField || !matchMedia(SMALL).matches) return null;
+    const mini = renderSheet({
+      system: { ...sys, sections: [{ id: 'rapido', columns: 1, fields: [hpField] }, ...sys.sections.map((s) => ({ ...s, hide: true }))] },
+      values: c.values,
+      options: c.options || {},
+      batch,
+      onChange: (key, v) => { handleChange(key, v); sheet.refresh(); updateStatus(); },
+      onEffect: (ids) => statusPanel?.status.openEffect(ids),
+    });
+    const statSec = sys.sections.find((s) => s.id === sys.status.stats);
+    const box = h('dl', { class: 'st-stats' });
+    const drawStats = () => {
+      const e = new Engine(sys, store.character(c.id)?.values || {});
+      const num = (f, fn) => { const r = e.safe(fn); return r.ok ? r.value : '—'; };
+      box.replaceChildren(...(statSec?.fields || []).map((f) => {
+        const score = num(f, () => e.value(f));
+        const mod = f.type === 'stat' ? num(f, () => e.mod(f)) : null;
+        return h('div', { class: e.bonusInfo(f.key).length ? 'eff' : '' },
+          h('dt', { title: t(f.label) }, t(f.label).slice(0, f.type === 'stat' ? 3 : undefined)),
+          h('dd', {}, mod === null ? String(score) : mod < 0 ? `−${Math.abs(mod)}` : mod > 0 ? `+${mod}` : String(mod)),
+          mod === null ? null : h('dd', { class: 'st-score' }, String(score)));
+      }));
+    };
+    drawStats();
+    return { el: h('div', { class: 'st-quick' }, mini.el, statSec ? box : null), update: () => { mini.refresh(); drawStats(); } };
+  };
   function openStatusPanel() {
     if (statusPanel) return;
+    const quick = quickView();
     const panelStatus = statusBar({ ...statusConfig(), split: true });
     const empty = h('p', { class: 'st-panel-empty muted small' }, t(sys.status.noConcentration ? 'Nessuna condizione attiva.' : 'Nessuna condizione o concentrazione attiva.'));
     const dlg = h('dialog', { class: 'st-panel', 'aria-label': t('Stato del personaggio') },
       h('div', { class: 'st-panel-head' },
         h('h2', {}, t('Stato del personaggio')),
         h('button', { type: 'button', class: 'btn ghost sq small', title: t('Chiudi'), 'aria-label': t('Chiudi'), onclick: () => close() }, icon('x'))),
-      empty, panelStatus.el);
+      quick?.el, empty, panelStatus.el);
     const sync = () => { empty.hidden = !!panelStatus.el.querySelector('.st-active .st-chip'); };
     const update = panelStatus.update;
-    panelStatus.update = () => { update(); sync(); };
+    panelStatus.update = () => { update(); sync(); quick?.update(); };
     sync();
     const close = () => {
       if (!statusPanel) return;
       statusPanel = null;
       dlg.classList.remove('open');
       // chiusura animata, poi via (senza animazioni: subito)
-      const done = () => { dlg.close(); dlg.remove(); fab?.focus({ preventScroll: true }); };
+      const done = () => { const warn = dlg.querySelector('.conc-alert'); if (warn) document.body.append(warn); dlg.close(); dlg.remove(); fab?.focus({ preventScroll: true }); };
       if (matchMedia('(prefers-reduced-motion: reduce)').matches) done(); else setTimeout(done, 220);
     };
     dlg.addEventListener('cancel', (e) => { e.preventDefault(); close(); }); // Esc
@@ -465,7 +477,7 @@ export function renderCharacter(root, id) {
     requestAnimationFrame(() => requestAnimationFrame(() => dlg.classList.add('open')));
     statusPanel = { dlg, status: panelStatus };
   }
-  // visibile solo quando la barra è finita sotto l'intestazione fissa
+  // visibile solo quando la barra è finita sotto l'intestazione fissa; sul telefono la barra non c'è (vedi CSS), quindi sempre
   if (fab) {
     let raf = 0;
     const check = () => {
@@ -598,7 +610,14 @@ export function renderCharacter(root, id) {
     let changed = false;
     if (JSON.stringify(draft.options) !== JSON.stringify(cur()?.options || {})) { store.updateCharacter(c.id, { options: draft.options }); changed = true; }
     if (!!draft.values[NO_AUTO] !== autoBlocked(cur()?.values)) { store.setValue(c.id, NO_AUTO, draft.values[NO_AUTO] || undefined); changed = true; }
+    // misure: si convertono anche i valori già scritti, e Annulla riporta tutto insieme
+    if (usesFeet(draft.values) !== usesFeet(cur()?.values)) {
+      const next = convertMeasures(sys, structuredClone(cur().values), usesFeet(draft.values));
+      await batch(t('Unità di misura'), () => Object.entries(next).forEach(([k, v]) => apply(k, v)));
+      changed = true;
+    }
     for (const f of toggles) {
+      if (f.key === 'misure') continue;
       // false resta salvato se l'opzione è accesa di predefinito; altrimenti spenta = niente.
       // Le scelte (select) si salvano solo se diverse dal predefinito
       const norm = f.type === 'select'

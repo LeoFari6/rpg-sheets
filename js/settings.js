@@ -3,7 +3,7 @@
 import { h, icon, modal, confirmDialog, pickFile, toast } from './ui.js';
 import { store } from './store.js';
 import { t, lang, setLang, loadLang, LANGS } from './i18n.js';
-import { allFields, hasWeight, weightEnabled, NO_AUTO, autoBlocked } from './engine.js';
+import { allFields, NO_AUTO, autoBlocked } from './engine.js';
 import { applyTheme, pickAccent, ACCENTS, applyAccent, LOOKS, currentLook, saveLook } from './theme.js';
 import { keepAwake, awakeSupported, isPhone } from './device.js';
 import { BACKGROUNDS, backgroundById, backgroundUrl, isOwnBackground } from './backgrounds.js';
@@ -316,15 +316,11 @@ export function characterRows(sys, { get, setOpt, setValue, background = false, 
       text: t('Si attiva da sola a 0 PF, si toglie quando ti curi.'),
       on: !get().options.noAutoKO, onChange: (on) => setOpt('noAutoKO', !on),
     }) : null,
-    hasWeight(sys) ? switchRow({
-      ico: 'weight', title: t('Peso e ingombro'),
-      text: t('Peso degli oggetti e capacità di carico.'),
-      on: weightEnabled(get().options), onChange: (on) => setOpt('noWeight', !on),
-    }) : null,
   ].filter(Boolean);
   return [
-    ...toggleRows.values(),
+    ...toggles.filter((f) => !f.menuApart).map((f) => toggleRows.get(f.key)),
     toggles.some((f) => f.menuNeeds) ? gap() : null, // il multiclasse e le sue opzioni stanno insieme
+    ...toggles.filter((f) => f.menuApart).map((f) => toggleRows.get(f.key)),
     // un'opzione sola: il riquadro con slot e usi e, dentro, le azioni (dove c'è solo l'elenco delle azioni, quello)
     resField ? switchRow({
       ico: conditionIcon('azione'), title: t(resField.actionsOnly ? 'Azioni disponibili' : 'Risorse e azioni'),

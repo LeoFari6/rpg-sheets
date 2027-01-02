@@ -6,7 +6,6 @@ import { renderHome } from './views/home.js';
 import { openWelcome } from './welcome.js';
 import { renderCharacter, closePip } from './views/sheet.js';
 import { renderPdf } from './views/pdf.js';
-import { renderParty, renderPartyMember } from './views/party.js';
 import { t, lang, loadLang } from './i18n.js';
 import { keepAwake, keepData, keepOffline, isInstalled } from './device.js';
 import { cleanUnusedFiles } from './images.js';
@@ -21,7 +20,6 @@ pickersOn(document);
 store.onEvent((e) => {
   if (e.type === 'error') toast(e.error, 'error', 6000);
   if (e.type !== 'external') return;
-  if (e.party) { if (/^#?\/?(gruppo.*)?$/.test(location.hash)) route(); return; } // gruppo cambiato in un'altra scheda del browser
   // mentre si scrive non si ridisegna, a meno che il personaggio aperto non sia stato eliminato altrove
   const [page, id] = location.hash.replace(/^#\/?/, '').split('/');
   const gone = page === 'c' && id && !store.character(decodeURIComponent(id));
@@ -40,7 +38,7 @@ function route() {
   applyBackground(document, null); // lo sfondo è del personaggio: la scheda lo rimette
   window.scrollTo(0, 0);
   keepAwake(false); // lo riaccende la scheda, se l'impostazione è attiva
-  if (store.characters().length || store.parties().length) keepData(); // c'è qualcosa da proteggere: niente pulizie automatiche
+  if (store.characters().length) keepData(); // c'è qualcosa da proteggere: niente pulizie automatiche
   // personaggi appena creati e lasciati vuoti: non si tengono
   // (un PDF aperto da una scheda conta come la scheda stessa: ci si torna con "indietro")
   const opening = parts[0] === 'c' && parts[1] ? decodeURIComponent(parts[1])
@@ -49,7 +47,6 @@ function route() {
   if (store.cleanupFresh(opening)) toast(t('Personaggio vuoto non salvato'));
   if (parts[0] === 'c' && parts[1]) renderCharacter(root, decodeURIComponent(parts[1]));
   else if (parts[0] === 'pdf' && parts[1]) renderPdf(root, decodeURIComponent(parts[1]), parts.slice(2).join('/')); // lettore dei PDF (dopo l'id: dove torna "indietro")
-  else if (parts[0] === 'gruppo') { const [, gid, cid] = parts.map(decodeURIComponent); if (cid) renderPartyMember(root, gid, cid); else renderParty(root, gid); } // personaggi degli altri
   else { renderHome(root); if (store.needsIntro()) openWelcome(); }
 }
 

@@ -4,7 +4,7 @@ export const REMIND_DAYS = 15;
 
 /**
  * Se è ora di ricordare il backup: { days } = giorni dall'ultimo (null se non risulta mai fatto), altrimenti null.
- * `items` = personaggi e gruppi ({ createdAt, updatedAt }). Non compare se dall'ultimo backup non è cambiato niente.
+ * `items` = personaggi ({ createdAt, updatedAt }). Non compare se dall'ultimo backup non è cambiato niente.
  * `seen` = ultima volta che il promemoria è stato chiuso con la ×: poi torna solo dopo altri REMIND_DAYS giorni.
  */
 export function backupDue({ items, last = 0, seen = 0, now = Date.now() }) {

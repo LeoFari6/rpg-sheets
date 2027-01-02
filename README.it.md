@@ -74,13 +74,10 @@ I dadi si tirano veri: l'app tiene la scheda in ordine e sempre a portata di man
 - **Comoda da usare**: cerca nella scheda per nome.
 - **Livelli**: sali o scendi di livello con un riepilogo di cosa cambia. Supporta anche
   il multiclasse.
+- **Unità di misura**: in D&D ogni personaggio può usare metri e chili oppure piedi e libbre.
 - **Note di gioco**: appunti, diario delle sessioni, immagini, tabelle e file audio.
 - **Manuali e PDF**: carica manuali, regole della casa o mappe e sfogliali al tavolo. Su schermi larghi si leggono
   due pagine alla volta, come un libro. Una barra laterale mostra le pagine in piccolo, e i PDF pesanti si possono comprimere.
-- **Gruppi, per chi conduce**: crea un gruppo per ogni campagna, carica insieme i file dei
-  personaggi dei giocatori e confronta difese, percezioni, tiri salvezza e lingue in una
-  pagina. Le schede si aprono in sola lettura. Puoi tenere note private su ogni personaggio
-  e gestire gli scontri con ordine di iniziativa, turni e punti ferita.
 - **Elenchi personali**: incantesimi e condizioni che aggiungi tu, da usare in tutti i
   personaggi.
 - **Finestra mobile** (computer, Chrome o Edge): una scheda compatta che resta sopra le

@@ -1,7 +1,7 @@
 // Disegna una scheda a partire da un modello e dai valori di un personaggio.
 // Usato dalla vista "scheda" e dalla stampa.
 import { h, icon, toast, pickFile, modal, isFocused, confirmDialog, holdRepeat, menuButton } from './ui.js';
-import { Engine, allFields, defaultValue, weightEnabled, normalizeFeature, normalizeCounter, counterMax, RECHARGE, MAX_USES, MAX_TALLY, ACTION_TYPES, USE_DICE, chargesOf, chargeLists, mulText, numText, autoBlocked, FEAT_PARTS, partsOf, shownParts, attacksOfSpell, relinkAttacks, spellLists, listTotals } from './engine.js';
+import { Engine, allFields, defaultValue, normalizeFeature, normalizeCounter, counterMax, RECHARGE, MAX_USES, MAX_TALLY, ACTION_TYPES, USE_DICE, chargesOf, chargeLists, mulText, numText, autoBlocked, FEAT_PARTS, partsOf, shownParts, attacksOfSpell, relinkAttacks, spellLists, listTotals } from './engine.js';
 import { toNum, formatValue, interpolate, calcText } from './formula.js';
 import { richText, plainText, replaceTable, openPortrait, zoomable } from './richtext.js';
 import { richEditor } from './rich-editor.js';
@@ -16,8 +16,8 @@ import { openSpellList } from './views/spell-list.js';
 import { reveal, highlight, findTarget } from './search.js';
 import { t as tr, tValues, toStored, locale } from './i18n.js';
 import { renderCounters, renderCompanions } from './extras.js';
+import { usesFeet, convertText } from './units.js';
 
-// options.noWeight: nasconde campi e colonne marcati "weight" (peso/ingombro).
 // options.print: versione da stampare (tutte le tab in fila, tutto aperto, niente vuoti).
 // onEffect(ids): tocco sull'etichetta di una statistica cambiata da effetti (si apre l'effetto)
 export function renderSheet({ system, values, onChange, options = {}, initialTab, onTab, batch, onEffect = null }) {
@@ -135,9 +135,8 @@ export function renderSheet({ system, values, onChange, options = {}, initialTab
   };
 
   // ---- costruzione dei campi --------------------------------------------
-  const showWeight = weightEnabled(options);
   // batch(etichetta, fn): più modifiche che si annullano insieme (es. slot + concentrazione)
-  const ctx = { system, getEngine, set, values, updaters, showWeight, options, print: !!options.print, batch: batch || ((_, fn) => fn()) };
+  const ctx = { system, getEngine, set, values, updaters, options, print: !!options.print, batch: batch || ((_, fn) => fn()) };
 
   const tabs = [];
   for (const s of system.sections || []) {
@@ -151,7 +150,7 @@ export function renderSheet({ system, values, onChange, options = {}, initialTab
     tab.sections.push(s);
   }
 
-  const root = h('div', { class: `sheet${system.theme ? ` ${system.theme}` : ''}` });
+  const root = h('div', { class: `sheet${system.theme ? ` ${system.theme}` : ''}${usesFeet(values) ? ' in-lb' : ''}` });
   root.tabIcons = system.tabIcons || {}; // la ricerca usa gli stessi disegni delle tab (vedi search.js)
   marked = root;
   const pages = tabs.map((t) => h('div', { class: 'sheet-page', dataset: { tab: t.name } },
@@ -293,7 +292,6 @@ function renderSection(s, ctx) {
   const cols = Math.min(9, Math.max(1, Number(s.columns) || 3));
   const grid = h('div', { class: `grid${s.tiles ? ' tiles' : ''}`, dataset: { cols } });
   for (const f of s.fields || []) {
-    if (f.weight && !ctx.showWeight) continue;
     if (f.menu && (f.type === 'checkbox' || f.type === 'select')) continue; // si sceglie dalle impostazioni della scheda
     if (f.hidden) continue; // campo di appoggio per le formule, non si mostra
     try {
@@ -1650,7 +1648,7 @@ const FIELD_RENDERERS = {
     const canDrop = (c) => c.max || ['text', 'select', 'number', 'checkbox'].includes(c.type);
     const used = (c) => (raw(f, ctx) || []).some((r) => (c.max ? r?.[c.max] : c.type === 'checkbox' ? r?.[c.key] : String(r?.[c.key] ?? '').trim()));
     const weighed = ctx.print && (f.columns || []).some((c) => c.weight && canDrop(c) && used(c)); // senza pesi scritti, su carta niente colonne del peso
-    const cols = (f.columns || []).filter((c) => (!c.weight || ctx.showWeight) && c !== groupCol && !(ctx.print && c.type === 'notes') && (!c.ifAny || filled(c)))
+    const cols = (f.columns || []).filter((c) => c !== groupCol && !(ctx.print && c.type === 'notes') && (!c.ifAny || filled(c)))
       .filter((c, i) => !ctx.print || !i || (c.weight && !weighed ? false : !canDrop(c) || used(c)));
     // in stampa un elenco di soli nomi e quantità (es. l'inventario) sta su due colonne
     const twoUp = ctx.print && !groupCol && cols.length > 1 && /^q/.test(cols.at(-1).key) && cols.slice(1, -1).every((c) => c.type === 'checkbox') && (raw(f, ctx) || []).length > 3;
@@ -1683,6 +1681,7 @@ const FIELD_RENDERERS = {
       '--minw-m': scroll ? total(true) : '0',
     };
     const rowName = (row) => String(row?.[cols.find((c) => c.type === 'text')?.key] || '').trim();
+    if (f.openRows) vars['--facts'] = ['minmax(0, 3fr)', ...cols.filter((c) => c.fact).map((c) => (c.fact.endsWith('fr') ? `minmax(0, ${c.fact})` : c.fact))].join(' ');
     const styleRow = (row) => {
       for (const [k, v] of Object.entries(vars)) row.style.setProperty(k, v);
       return row;
@@ -1705,8 +1704,72 @@ const FIELD_RENDERERS = {
 
     // countExclude: righe "speciali" (es. incantesimi extra, dalla sottoclasse) che non contano nei totali
     const flagKey = f.countExclude?.key;
+    // righe apribili (telefono, e sul computer le liste con openRows): chiusa mostra nome e riassunto, un tocco la apre con tutte le caselle
+    const openRows = new Set();
+    const named = cols.find((c) => c.type === 'text');
+    const anyBrief = cols.some((c) => c.brief);
+    const briefCols = cols.filter((c) => (anyBrief ? c.brief : c !== named && ['text', 'select'].includes(c.type)));
+    const factCols = cols.filter((c) => c.fact);
+    // valore di una colonna come si legge nella riga chiusa ('' se vuoto)
+    const shown = (c, cur, eng) => {
+      const v = cur[c.key];
+      if (c.type === 'checkbox') return flagOn(c, cur) ? tr(c.long || c.label) : '';
+      let s = String(v ?? '').trim();
+      if (c.type === 'computed') { const r = eng.safe(() => eng.rowValue(f, cur, c.key)); s = r.ok && r.value ? formatValue(r.value, c.signed) : ''; }
+      else if (c.type === 'select') s = tr(s);
+      else if (c.calc) s = calcText(s, eng.resolver()).value;
+      return s && c.unit ? `${s} ${c.unit === 'kg' && usesFeet(ctx.values) ? 'lb' : c.unit}` : s;
+    };
+    const noteOf = (cur, n) => {
+      const note = cols.find((c) => c.type === 'notes');
+      return note ? plainText(String(cur[note.key] || '')).replace(/\s+/g, ' ').trim().slice(0, n) : '';
+    };
+    const briefOf = (cur) => {
+      const eng = ctx.getEngine();
+      const parts = briefCols.map((c) => {
+        const s = shown(c, cur, eng);
+        return s && c.brief === 'label' ? [`${tr(c.label)} `, h('b', {}, s)] : s;
+      }).filter((x) => x.length);
+      const text = f.cast ? '' : noteOf(cur, 120);
+      if (text) parts.push(text);
+      return parts.flatMap((x, i) => (i ? [' · ', x] : [x])).flat();
+    };
+    // computer: le altre informazioni in colonna, e sotto il nome l'inizio delle note
+    const wideOf = (cur) => {
+      if (!f.openRows) return [];
+      const eng = ctx.getEngine();
+      const text = [...briefCols.filter((c) => !c.fact && c.quick !== 'wide').map((c) => shown(c, cur, eng)), noteOf(cur, f.openRows === 'head' ? 600 : 220)].filter(Boolean).join(' · ');
+      return [text ? h('span', { class: 'row-note' }, text) : '', ...factCols.map((c) => h('span', { class: 'row-fact', title: tr(c.long || c.label) }, shown(c, cur, eng)))];
+    };
     const rowEl = (row, ri) => {
-      const line = styleRow(h('tr', { class: flagKey && row[flagKey] ? 'row-flag' : null }));
+      const line = styleRow(h('tr', { class: [flagKey && row[flagKey] ? 'row-flag' : '', openRows.has(ri) ? 'open' : ''].filter(Boolean).join(' ') || null }));
+      const noteText = ctx.print ? null : h('div', { class: 'row-text' });
+      let brief = null;
+      let more = null;
+      const drawBrief = () => {
+        const cur = rows()[ri];
+        if (!cur || !brief) return;
+        const open = line.classList.contains('open');
+        const name = rowName(cur);
+        const sum = briefOf(cur);
+        brief.replaceChildren(h('strong', { class: name ? null : 'muted' }, name || tr('Senza nome')), sum.length ? h('small', {}, sum) : '', ...wideOf(cur));
+        for (const b of [brief, more]) b.setAttribute('aria-expanded', String(open));
+        more.title = tr(open ? 'Chiudi' : 'Apri');
+        more.setAttribute('aria-label', `${more.title}: ${name || tr('Senza nome')}`);
+        const note = open && cols.find((c) => c.type === 'notes');
+        const text = note ? String(cur[note.key] || '') : '';
+        // si scrive direttamente qui; se il testo cambia da fuori (es. Annulla) si ridisegna
+        if (note && noteText.dataset.src !== text) {
+          noteText.dataset.src = text;
+          noteText.replaceChildren(...inlineRichText({ rows: 1, links: false, label: tr(note.label) || '', get: () => String(rows()[ri]?.[note.key] || ''), set: (v) => { noteText.dataset.src = v; updateCell(ri, note.key, v); } }));
+        }
+      };
+      const toggle = () => { const open = line.classList.toggle('open'); if (open) openRows.add(ri); else openRows.delete(ri); drawBrief(); };
+      if (!ctx.print) {
+        brief = h('button', { type: 'button', class: 'row-brief', onclick: toggle });
+        more = h('button', { type: 'button', class: 'row-more', onclick: toggle }, icon('down'));
+        rowUpdaters.push(drawBrief);
+      }
       // etichette accanto al nome (es. "C" concentrazione, "R" rituale) e caselle che seguono un altro campo
       const tagsEl = tagCols.length ? h('span', { class: 'cell-tags', 'aria-hidden': 'true' }) : null;
       const derivedBoxes = [];
@@ -1717,7 +1780,7 @@ const FIELD_RENDERERS = {
         for (const [c, box] of derivedBoxes) box.checked = flagOn(c, cur);
       };
       for (const c of cols) {
-        const td = h('td', { dataset: { label: c.label || c.key }, class: `cell-${c.type}` });
+        const td = h('td', { dataset: { label: tr(c.long || c.label) || c.key }, class: `cell-${c.type}${c.quick ? ` quick${typeof c.quick === 'string' ? `-${c.quick}` : ''}` : ''}${c.full ? ' full' : ''}` });
         const v = row[c.key];
         if (c.type === 'computed') {
           const out = h('output', { class: 'val small' });
@@ -1728,6 +1791,7 @@ const FIELD_RENDERERS = {
             const r = eng.safe(() => eng.rowValue(f, cur, c.key));
             out.textContent = r.ok ? formatValue(r.value, c.signed) : '⚠';
             out.title = r.ok ? '' : r.error;
+            td.classList.toggle('zero', r.ok && !r.value);
           });
           td.append(out);
         } else if (c.type === 'checkbox') {
@@ -1773,7 +1837,7 @@ const FIELD_RENDERERS = {
             td.append(h('div', { class: 'ammo' }, shot, cur, h('span', { class: 'ammo-sep' }, '/'), max, reload));
           }
         } else if (c.type === 'number') {
-          td.append(h('input', { type: 'number', inputmode: 'decimal', step: 'any', class: 'input num', value: v ?? '', placeholder: c.placeholder ?? null, 'aria-label': tr(c.label), oninput: (e) => { updateCell(ri, c.key, parseNum(e.target.value)); if (groupCol && c.key === f.slotCol) drawCounts(); } }));
+          td.append(h('input', { type: 'number', inputmode: 'decimal', step: 'any', class: 'input num', value: v ?? '', placeholder: c.placeholder ?? (c.quick ? ' ' : null), 'aria-label': tr(c.label), oninput: (e) => { updateCell(ri, c.key, parseNum(e.target.value)); if (groupCol && c.key === f.slotCol) drawCounts(); } }));
         } else if (c.type === 'select') {
           const sel = h('select', { class: 'input', 'aria-label': tr(c.label), onchange: (e) => updateCell(ri, c.key, e.target.value) },
             (c.options || []).map((o) => h('option', { value: o }, tr(o) || '—')));
@@ -1781,6 +1845,7 @@ const FIELD_RENDERERS = {
           td.append(sel);
         } else if (c.type === 'notes') {
           td.append(notesButton(c, () => rows()[ri], (text) => updateCell(ri, c.key, text), () => rowName(rows()[ri]) || f.label));
+          if (noteText) td.append(noteText);
         } else {
           const input = h('input', { type: 'text', class: 'input', value: v ?? '', 'aria-label': tr(c.label), oninput: (e) => { updateCell(ri, c.key, e.target.value); if (derivedBoxes.length || tagCols.length) refresh(); } });
           // ricerca nell'elenco importato (es. incantesimi): sceglierne uno compila la riga
@@ -1844,6 +1909,7 @@ const FIELD_RENDERERS = {
             input.addEventListener('focus', () => { before = rows()[ri]?.[c.key] ?? ''; });
             input.addEventListener('change', () => { followSpell(before, input.value); before = input.value || before; });
           }
+          if (brief && c === named) td.append(brief);
           td.append(input);
           // etichette sul nome (prima colonna di testo)
           if (tagsEl && c === cols.find((x) => x.type === 'text')) { td.classList.add('with-tags'); td.append(tagsEl); }
@@ -1856,10 +1922,10 @@ const FIELD_RENDERERS = {
         if (text.trim()) line.append(h('td', { class: 'print-note' }, richText(text)));
       }
       if (ctx.print) return line;
-      line.append(h('td', { class: 'cell-actions' }, h('button', {
+      line.append(h('td', { class: 'cell-more' }, more), h('td', { class: 'cell-actions' }, h('button', {
         type: 'button', class: 'btn ghost sq small', 'aria-label': tr('Elimina riga'), title: tr('Elimina riga'),
-        onclick: () => { const next = structuredClone(rows()); next.splice(ri, 1); commit(next); rebuild(); },
-      }, icon('x'))));
+        onclick: () => { const next = structuredClone(rows()); next.splice(ri, 1); openRows.clear(); commit(next); rebuild(); },
+      }, icon('trash'), h('span', { class: 'row-del' }, tr('Elimina')))));
       return line;
     };
 
@@ -1985,7 +2051,7 @@ const FIELD_RENDERERS = {
         const val = sp[field];
         if (val === undefined || val === null || val === '') continue;
         if ((lk.keep || []).includes(col) && String(cur[col] ?? '').trim()) continue; // non sovrascrive ciò che hai scritto
-        fill[col] = val;
+        fill[col] = field === 'range' && usesFeet(ctx.values) ? convertText(val, true) : val; // nelle misure della scheda
       }
       // la riga sta già in un livello (es. aggiunta con "Aggiungi · livello 2"): ci resta, anche se
       // l'incantesimo nell'elenco è di un altro livello (si può mettere dove si vuole)
@@ -2007,8 +2073,18 @@ const FIELD_RENDERERS = {
       const head = h('thead', {}, styleRow(h('tr', {}, cols.map((c) => (c.type === 'notes'
         ? h('th', { class: 'th-icon', title: tr(c.label), 'aria-label': tr(c.label) }, icon('note'))
         : h('th', { title: tr(c.title) || null, class: c.type === 'checkbox' ? 'th-check' : c.type === 'number' ? 'th-num' : null }, tr(c.label) || c.key))), h('th', {}, ''))));
+      // openRows 'head': sul computer i titoli delle colonne che si vedono a riga chiusa
+      if (f.openRows === 'head' && !ctx.print) {
+        head.append(h('tr', { class: 'rows-head' }, h('th', {}, tr(cols[0].label)),
+          cols.filter((c) => c.quick).map((c) => h('th', { class: `cell-${c.type}` }, tr(c.head || c.label))), h('th', { class: 'cell-more' })));
+      }
       const tbody = h('tbody', {}, entries.map(({ row, ri }) => rowEl(row, ri)));
       const wrap = h('div', { class: 'table-wrap' }, h('table', { class: `list${scroll ? ' list-scroll' : ''}${twoUp ? ' print-two' : ''}` }, entries.length ? head : null, tbody));
+      const calcCol = cols.find((c) => c.type === 'computed' && c.quick === 'wide');
+      if (calcCol && !ctx.print) { // nessun peso scritto: niente colonna
+        ctx.updaters.push(() => { const eng = ctx.getEngine(); wrap.firstElementChild.classList.toggle('no-calc', !rows().some((r) => shown(calcCol, r, eng))); });
+      }
+      if (!ctx.print) { fitRows(wrap, f.openRows); ctx.updaters.push(() => fitRows(wrap, f.openRows)); }
       if (scroll) {
         wrap.addEventListener('scroll', () => clipUnderName(wrap), { passive: true });
         ctx.updaters.push(() => clipUnderName(wrap));
@@ -2016,6 +2092,7 @@ const FIELD_RENDERERS = {
       return wrap;
     };
     const addButton = (text, extra) => h('button', { type: 'button', class: 'btn small add-row', onclick: () => {
+      openRows.add(rows().length); // sul telefono la riga nuova è già aperta, da compilare
       commit([...structuredClone(rows()), emptyRow(extra)]);
       if (groupCol) setOpen(extra[groupCol.key], true);
       rebuild();
@@ -2209,6 +2286,24 @@ const FIELD_RENDERERS = {
   },
 };
 
+// Tabella a righe apribili: sempre con `always`, altrimenti solo quando la finestra è stretta come un telefono.
+// "rows-wide": c'è posto per altre informazioni in riga. Si ricontrolla quando cambia la larghezza, con
+// l'osservatore della finestra dove sta la tabella (nella finestra mobile è un'altra).
+const rowObservers = new WeakMap();
+function fitRows(wrap, always) {
+  const win = wrap.ownerDocument.defaultView || window;
+  const phone = win.matchMedia('(max-width: 760px)').matches;
+  const list = wrap.firstElementChild;
+  list.classList.toggle('as-rows', !!always || phone);
+  const w = wrap.clientWidth;
+  if (w || phone) list.classList.toggle('rows-wide', !!always && !phone && w >= 620);
+  if (typeof win.ResizeObserver !== 'function' || wrap._rowsWin === win) return;
+  wrap._rowsWin = win;
+  if (!rowObservers.has(win)) rowObservers.set(win, new win.ResizeObserver((entries) => { for (const e of entries) fitRows(e.target, e.target._always); }));
+  wrap._always = always;
+  rowObservers.get(win).observe(wrap);
+}
+
 // Pulsante "note" di una riga: il testo si legge e si modifica in una finestra
 // a comparsa (con lo stesso editor di testo delle altre parti), così la tabella resta compatta.
 function notesButton(c, getRow, save, getTitle) {
@@ -2221,11 +2316,6 @@ function notesButton(c, getRow, save, getTitle) {
     b.setAttribute('aria-label', `${tr(c.label || 'Note')}${text.trim() ? '' : ` (${tr('vuoto')})`}`);
   };
   b.addEventListener('click', async () => {
-    if (b.closest('.readonly')) { // personaggio del gruppo: si legge soltanto
-      const text = String(getRow()?.[c.key] || '');
-      modal({ title: `${tr(getTitle())} · ${tr(c.label || 'Note')}`, wide: true, outside: true, body: text.trim() ? richText(text) : h('p', { class: 'muted' }, tr('vuoto')), actions: [{ label: tr('Chiudi'), value: true, cls: 'primary' }] });
-      return;
-    }
     const ed = richEditor({ value: String(getRow()?.[c.key] || ''), rows: 10, links: false, placeholder: tr('Scrivi qui…'), onInput: (v) => save(v) });
     setTimeout(() => ed.focus?.(true), 0);
     await modal({ title: `${tr(getTitle())} · ${tr(c.label || 'Note')}`, wide: true, body: ed.el, actions: [{ label: tr('Fatto'), value: true, cls: 'primary' }] });
@@ -2728,11 +2818,14 @@ async function customizeSection(s, ctx) {
     const name = h('input', { class: 'input', type: 'text', value: cur[f.key]?.label || '', placeholder: tr(f.label), 'aria-label': tr('Nome per {nome}', { nome: tr(f.label) }) });
     return { f, on, name };
   });
+  const opt = s.customOption;
+  const optOn = opt ? h('input', { type: 'checkbox', checked: !ctx.values[opt.off] }) : null;
   const r = await modal({
     title: tr('Personalizza: {nome}', { nome: tr(s.title) || tr('sezione') }),
     body: h('div', { class: 'stack gap' },
       h('p', { class: 'muted small' }, tr('Rinomina e scegli quali usare (fino a {n}, almeno uno). Vale solo per questo personaggio.', { n: fields.length })),
-      h('div', { class: 'custom-rows' }, rows.map(({ on, name }) => h('div', { class: 'custom-row' }, on, name)))),
+      h('div', { class: 'custom-rows' }, rows.map(({ on, name }) => h('div', { class: 'custom-row' }, on, name))),
+      opt ? h('label', { class: 'custom-row custom-opt' }, optOn, h('span', {}, h('strong', {}, tr(opt.label)), h('small', {}, tr(opt.text)))) : null),
     actions: [
       { label: tr('Predefiniti'), value: 'reset' },
       { label: tr('Annulla'), value: null },
@@ -2753,7 +2846,10 @@ async function customizeSection(s, ctx) {
     }
     if (Object.keys(cfg).length) all[s.id] = cfg; else delete all[s.id];
   }
-  ctx.set('_sezioni', Object.keys(all).length ? all : undefined);
+  ctx.batch(null, () => {
+    ctx.set('_sezioni', Object.keys(all).length ? all : undefined);
+    if (opt) ctx.set(opt.off, r !== 'reset' && !optOn.checked ? true : undefined);
+  });
 }
 
 // Teschietto (tre fallimenti nei tiri contro morte): prende il posto del pallino.
@@ -2771,7 +2867,7 @@ function skullIcon() {
 }
 
 /** Testo formattato che si legge impaginato e si modifica con un tocco: [vista, editor]. */
-function inlineRichText({ get, set, placeholder, rows = 3, label: name = '' }) {
+function inlineRichText({ get, set, placeholder, rows = 3, links = true, label: name = '' }) {
   const view = h('div', { class: 'rt-view', tabindex: '0', role: 'button', 'aria-label': tr('Modifica {nome}', { nome: name }), style: { minHeight: `${1.6 * rows + 1.3}em` } });
   const onImageSize = (id, pct) => { set(setImageSize(get(), id, pct)); drawView(); };
   const onTableEdit = (n, table) => { set(replaceTable(get(), n, table)); drawView(); };
@@ -2780,7 +2876,7 @@ function inlineRichText({ get, set, placeholder, rows = 3, label: name = '' }) {
     : [h('span', { class: 'rt-empty' }, placeholder || tr('Tocca per scrivere…'))]));
   let picking = false; // mentre è aperta una finestra (tabella, immagine, collegamento) l'editor non si chiude
   const done = h('button', { type: 'button', class: 'btn small primary', onclick: () => close() }, tr('Fatto'));
-  const ed = richEditor({ placeholder: placeholder || tr('Scrivi qui…'), rows, onInput: (v) => set(v), onBusy: (on) => { picking = on; }, extra: done });
+  const ed = richEditor({ placeholder: placeholder || tr('Scrivi qui…'), rows, links, onInput: (v) => set(v), onBusy: (on) => { picking = on; }, extra: done });
   const editor = h('div', { class: 'rt-editor', hidden: true }, ed.el);
   const open = () => {
     ed.setValue(get());

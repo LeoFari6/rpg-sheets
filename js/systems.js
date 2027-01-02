@@ -1,6 +1,8 @@
 // Schede incluse nell'app (D&D 5e, D&D 5.5 con le regole 2024 e Cyberpunk RED). Contengono solo nomi di
 // statistiche e regole di calcolo, nessun testo dei manuali.
 
+import { METRIC, IMPERIAL } from './units.js';
+
 const DND_STATS = [
   ['for', 'Forza'], ['des', 'Destrezza'], ['cos', 'Costituzione'],
   ['int', 'Intelligenza'], ['sag', 'Saggezza'], ['car', 'Carisma'],
@@ -26,14 +28,19 @@ const featureSection = (id, title, tab, extra = {}) => ({
   fields: [{ key: id, label: '', type: 'features', placeholder: extra.placeholder }],
 });
 
+// Sul telefono ogni riga di una tabella è chiusa su nome e riassunto, e si apre con un tocco; con `openRows` sulla
+// lista (equipaggiamento, incantesimi) è così anche sul computer. Per colonna:
+//   brief: sta nel riassunto ('label' = col nome della colonna davanti); quick: si usa anche a riga chiusa
+//   ('line' = su una riga sua, 'wide' = solo sul computer, col titolo `head`); unit: unità nel riassunto; long: nome per esteso nella riga aperta; full: lì occupa tutta la larghezza;
+//   fact: sul computer sta in riga, in una colonna sua larga così
 const inventoryColumns = (weightLabel) => [
   { key: 'oggetto', label: 'Oggetto', type: 'text', width: 3, emoji: 'icona' }, // emoji facoltativa a sinistra
   { key: 'note', label: 'Note', type: 'notes' },
   // oggetto magico con cui si è in sintonia: si contano sotto l'inventario (nessun limite imposto)
-  { key: 'sint', label: 'Sint.', type: 'checkbox', mark: 'legame', title: 'Sintonizzato (oggetto magico)' },
-  { key: 'qta', label: 'Qtà', type: 'number', size: 4.2 },
-  { key: 'peso', label: weightLabel, type: 'number', weight: true, size: 6 },
-  { key: 'tot', label: 'Totale', type: 'computed', formula: '@row.qta * @row.peso', weight: true, size: 5.5 },
+  { key: 'sint', label: 'Sint.', type: 'checkbox', mark: 'legame', brief: true, quick: 'wide', head: 'Sintonia', long: 'In sintonia', title: 'Sintonizzato (oggetto magico)' },
+  { key: 'qta', label: 'Qtà', type: 'number', size: 4.2, quick: true },
+  { key: 'peso', label: weightLabel, type: 'number', measure: 'kg', weight: true, size: 6 },
+  { key: 'tot', label: 'Totale', type: 'computed', formula: '@row.qta * @row.peso', weight: true, size: 5.5, brief: true, quick: 'wide', head: 'Peso totale', unit: 'kg' },
 ];
 
 const SCHOOLS = ['', 'Abiurazione', 'Ammaliamento', 'Divinazione', 'Evocazione', 'Illusione', 'Invocazione', 'Necromanzia', 'Trasmutazione'];
@@ -249,7 +256,7 @@ function spellcasting(n, ed = '2014') {
       {
         // divisi per livello (trucchetti, 1°…9°), ogni riga su una linea che scorre di lato
         key: `incantesimi${sfx}`, label: '', type: 'list',
-        groupBy: 'liv', groups: caster.groups, scroll: true,
+        groupBy: 'liv', groups: caster.groups, scroll: true, openRows: true,
         // pulsante per lanciare: consuma uno slot di questa classe (con gli slot uniti, di quelli condivisi)
         cast: { slots: slotPrefixOf(n), shared: { if: `@slot_uniti_on && ${caster.part}`, host: 'slot_host', prefixes: CLASS_NS.map(slotPrefixOf) } },
         itemLabel: ['conosciuto', 'conosciuti'], countCheck: { key: 'prep', label: ['preparato', 'preparati'] }, countExclude: { key: 'extra', label: 'extra' }, totals: { base: 'Trucchetti', rest: 'Incantesimi', check: 'Preparati', exclude: 'Extra' }, addLabel: 'Aggiungi',
@@ -266,19 +273,19 @@ function spellcasting(n, ed = '2014') {
           },
           { key: 'note', label: 'Descrizione', type: 'notes' },
           { key: 'liv', label: 'Livello', type: 'number' },
-          { key: 'scuola', label: 'Scuola', type: 'select', options: SCHOOLS, width: 2 },
-          { key: 'tempo', label: 'Tempo di lancio', type: 'text', width: 2 },
-          { key: 'gittata', label: 'Gittata', type: 'text', width: 2 },
-          { key: 'componenti', label: 'Componenti', type: 'text', width: 1 },
-          { key: 'durata', label: 'Durata', type: 'text', width: 2 },
+          { key: 'scuola', label: 'Scuola', type: 'select', options: SCHOOLS, width: 2, fact: '1.2fr' },
+          { key: 'tempo', label: 'Tempo di lancio', type: 'text', width: 2, brief: true, fact: '1.2fr' },
+          { key: 'gittata', label: 'Gittata', type: 'text', measure: 'm', width: 2, brief: true, fact: '1.2fr' },
+          { key: 'componenti', label: 'Componenti', type: 'text', width: 1, fact: '.7fr' },
+          { key: 'durata', label: 'Durata', type: 'text', width: 2, full: true, fact: '2.4fr' },
           // caselle a bottone (chip: la lettera dentro): preparato per primo, poi concentrazione, rituale ed extra
-          { key: 'prep', label: 'Prep.', type: 'checkbox', chip: '✓', title: 'Preparato' },
+          { key: 'prep', label: 'Prep.', type: 'checkbox', chip: '✓', title: 'Preparato', long: 'Preparato', quick: true },
           // concentrazione e rituale: etichette "C" e "R" anche accanto al nome. La concentrazione, finché non
           // la segni a mano, segue la durata (es. "Concentrazione, fino a 1 minuto")
-          { key: 'conc', label: 'Conc.', type: 'checkbox', chip: 'C', title: 'Richiede concentrazione', tag: 'C', derive: 'concentration' },
-          { key: 'rit', label: 'Rit.', type: 'checkbox', chip: 'R', title: 'Si può lanciare come rituale', tag: 'R' },
+          { key: 'conc', label: 'Conc.', type: 'checkbox', chip: 'C', title: 'Richiede concentrazione', long: 'Concentrazione', tag: 'C', derive: 'concentration' },
+          { key: 'rit', label: 'Rit.', type: 'checkbox', chip: 'R', title: 'Si può lanciare come rituale', long: 'Rituale', tag: 'R' },
           // extra: avuti in più rispetto a quelli della classe, non contano nei totali; si preparano come gli altri
-          { key: 'extra', label: 'Extra', type: 'checkbox', chip: 'E', title: 'In più rispetto a quelli della classe (sottoclasse, talenti, regole della casa): non conta nei totali' },
+          { key: 'extra', label: 'Extra', type: 'checkbox', chip: 'E', tag: 'E', title: 'In più rispetto a quelli della classe (sottoclasse, talenti, regole della casa): non conta nei totali' },
         ],
       },
     ],
@@ -291,7 +298,7 @@ function chargedSpells() {
   return {
     id: 'inc_cariche', title: 'Incantesimi a cariche', tab: 'Incantesimi', columns: 1, option: 'chargedSpells',
     fields: [{
-      key: 'incantesimi_cariche', label: '', type: 'list', scroll: true, addLabel: 'Aggiungi incantesimo a cariche',
+      key: 'incantesimi_cariche', label: '', type: 'list', scroll: true, openRows: true, addLabel: 'Aggiungi incantesimo a cariche',
       // quali colonne tengono cariche usate, massimo e ricarica (riposi, alba, Risorse e azioni)
       charges: { used: 'usate', max: 'cariche', recharge: 'ricarica' },
       cast: { charges: true }, // il pulsante per lanciare consuma una carica
@@ -304,16 +311,16 @@ function chargedSpells() {
             keep: ['note'],
           },
         },
-        { key: 'usate', label: 'Cariche', type: 'charges', size: 8.6 },
+        { key: 'usate', label: 'Cariche', type: 'charges', size: 8.6, quick: 'line' },
         { key: 'cariche', label: 'Massimo', type: 'number', size: 5, default: 1, title: 'Quante cariche ha in tutto' },
         { key: 'ricarica', label: 'Si ricarica', type: 'select', options: ['Riposo lungo', 'Riposo breve', 'Alba', 'Altro'], width: 2, title: 'Quando tornano le cariche' },
         { key: 'note', label: 'Descrizione', type: 'notes' },
         { key: 'liv', label: 'Livello', type: 'number', size: 4.6, title: 'A che livello si lancia (0 = trucchetto)' },
-        { key: 'tempo', label: 'Tempo di lancio', type: 'text', width: 2 },
-        { key: 'gittata', label: 'Gittata', type: 'text', width: 2 },
-        { key: 'componenti', label: 'Componenti', type: 'text', width: 1 },
-        { key: 'durata', label: 'Durata', type: 'text', width: 2 },
-        { key: 'conc', label: 'Conc.', type: 'checkbox', chip: 'C', title: 'Richiede concentrazione', tag: 'C', derive: 'concentration' },
+        { key: 'tempo', label: 'Tempo di lancio', type: 'text', width: 2, brief: true, fact: '1.2fr' },
+        { key: 'gittata', label: 'Gittata', type: 'text', measure: 'm', width: 2, brief: true, fact: '1.2fr' },
+        { key: 'componenti', label: 'Componenti', type: 'text', width: 1, fact: '.7fr' },
+        { key: 'durata', label: 'Durata', type: 'text', width: 2, full: true, fact: '2.4fr' },
+        { key: 'conc', label: 'Conc.', type: 'checkbox', chip: 'C', title: 'Richiede concentrazione', long: 'Concentrazione', tag: 'C', derive: 'concentration' },
       ],
     }],
   };
@@ -356,11 +363,12 @@ export const DND5E = {
   effects: DND_EFFECTS,
   id: 'dnd5e',
   name: 'D&D 5ª edizione',
+  family: 'D&D', edition: '5ª edizione', // nella home le edizioni dello stesso gioco stanno in un riquadro solo
   icon: 'drago', // disegno accanto al nome nella home (icons/condizioni)
   tagline: 'Regole del 2014', // sotto il nome, nella scelta della scheda
   levelUp: true, // voce "Sali di livello" nel menu della scheda (vedi levelup.js)
   // condizioni, indebolimento e concentrazione in cima alla scheda (vedi status.js)
-  status: { hp: 'pf', save: 'ts_cos' },
+  status: { hp: 'pf', save: 'ts_cos', stats: 'caratteristiche' },
   converter: true, // menu "Strumenti": convertitore, point buy, serie standard, promemoria delle azioni
   theme: 'fantasy', // titoli e numeri con un carattere graziato
   tabIcons: { Principale: 'drago', Partita: 'drago', Abilità: 'd20', Privilegi: 'privilegio', Equipaggiamento: 'zaino', Incantesimi: 'pergamena', Storia: 'libro',
@@ -411,6 +419,9 @@ export const DND5E = {
         { key: 'slot_separati', label: 'Slot multiclasse separati', type: 'checkbox', menu: true, menuNeeds: 'multiclasse', settingIcon: 'pergamena', settingLabel: 'Slot incantesimo separati nel multiclasse', settingText: 'Ogni classe ha i suoi slot. Spenta: gli slot si uniscono, tranne quelli del Warlock.' },
         // quante classi (con il multiclasse): 2, 3 o 4; si sceglie dalle impostazioni, solo col multiclasse acceso
         { key: 'n_classi', label: 'Numero di classi', type: 'select', options: ['2', '3', '4'], default: '2', menu: true, menuNeeds: 'multiclasse', settingIcon: 'list', settingText: 'Quante classi ha il personaggio.' },
+        // misure della scheda (vedi units.js): cambiandole si convertono i valori già scritti
+        { key: 'misure', label: 'Unità di misura', type: 'select', options: [METRIC, IMPERIAL], default: METRIC, menu: true, menuApart: true, settingIcon: 'righello', settingText: 'Converte anche velocità, gittate e pesi già scritti.' },
+        { key: 'in_lb', label: 'Piedi e libbre', type: 'computed', hidden: true, formula: `if(@misure == "${IMPERIAL}", 1, 0)` },
         { key: 'specie', label: 'Razza', type: 'text' },
         { key: 'background', label: 'Background', type: 'text' },
         { key: 'allineamento', label: 'Allineamento', type: 'select', options: ['', 'Legale buono', 'Neutrale buono', 'Caotico buono', 'Legale neutrale', 'Neutrale', 'Caotico neutrale', 'Legale malvagio', 'Neutrale malvagio', 'Caotico malvagio'] },
@@ -428,7 +439,7 @@ export const DND5E = {
       fields: [
         { key: 'ca', label: 'Classe armatura', type: 'number', default: 10, shield: true },
         { key: 'iniziativa', label: 'Iniziativa', type: 'computed', formula: '@des_mod', signed: true },
-        { key: 'velocita', label: 'Velocità', type: 'text', default: '9 m' },
+        { key: 'velocita', label: 'Velocità', type: 'text', default: '9 m', measure: 'm' },
         { key: 'comp', label: 'Bonus competenza', type: 'computed', formula: '2 + floor((@livello_tot - 1) / 4)', signed: true },
         { key: 'perc_passiva', label: 'Percezione passiva', type: 'computed', formula: '10 + @percezione', sub: '10 {if(@percezione < 0, "−", "+")} {abs(@percezione)}' },
       ],
@@ -470,8 +481,8 @@ export const DND5E = {
         key: 'attacchi', label: 'Armi e attacchi', type: 'list', scroll: true,
         columns: [
           { key: 'nome', label: 'Nome', type: 'text', width: 4.5, spellLink: 'incantesimo' }, // l'attacco può essere un incantesimo della scheda
-          { key: 'colpire', label: 'Per colpire', type: 'text', width: 1.6, calc: true }, // calc: accetta formule (@comp, @des_mod…) in mezzo al testo,
-          { key: 'danni', label: 'Danni', type: 'text', width: 2, calc: true },
+          { key: 'colpire', label: 'Per colpire', type: 'text', width: 1.6, calc: true, brief: 'label' }, // calc: accetta formule (@comp, @des_mod…) in mezzo al testo,
+          { key: 'danni', label: 'Danni', type: 'text', width: 2, calc: true, brief: 'label' },
           { key: 'note', label: 'Note', type: 'text', width: 3 },
         ],
       }],
@@ -503,8 +514,8 @@ export const DND5E = {
     {
       id: 'equip', title: 'Equipaggiamento', tab: 'Equipaggiamento', columns: 4,
       fields: [
-        { key: 'inventario', label: 'Inventario', type: 'list', span: 4, scroll: true, columns: inventoryColumns('Peso (kg)') },
-        { key: 'carico', label: 'Peso trasportato', type: 'computed', formula: 'sum(@inventario.tot)', sub: 'capacità {@for * 7.5} kg', weight: true },
+        { key: 'inventario', label: 'Inventario', type: 'list', span: 4, scroll: true, openRows: 'head', columns: inventoryColumns('Peso (kg)') },
+        { key: 'carico', label: 'Peso trasportato', type: 'computed', formula: 'sum(@inventario.tot) + @monete_peso', measure: 'kg', sub: 'capacità {@for * if(@in_lb, 15, 7.5)} {if(@in_lb, "lb", "kg")}{if(@monete_peso > 0, concat(" · ", @monete_peso, if(@in_lb, " lb", " kg"), " di monete"), "")}', weight: true },
         // quanti oggetti sono spuntati come "Sint." e quanti se ne possono avere (di solito 3, si cambia)
         { key: 'sintonia', label: 'Oggetti in sintonia', type: 'computed', formula: 'sum(@inventario.sint)', sub: 'su {@sintonia_max} possibili' },
         { key: 'sintonia_max', label: 'Sintonia massima', type: 'number', default: 3 },
@@ -517,12 +528,15 @@ export const DND5E = {
     },
     {
       id: 'monete', title: 'Monete', tab: 'Equipaggiamento', columns: 5, tiles: true, customizable: true, // nomi e tagli scelti dal giocatore
+      customOption: { off: 'monete_senza_peso', label: 'Conta il peso delle monete', text: '50 monete pesano 0,5 kg.' }, // interruttore nella stessa finestra
       fields: [
         { key: 'mr', label: 'Rame (mr)', type: 'number' },
         { key: 'ma', label: 'Argento (ma)', type: 'number' },
         { key: 'me', label: 'Electrum (me)', type: 'number' },
         { key: 'mo', label: 'Oro (mo)', type: 'number' },
         { key: 'mp', label: 'Platino (mp)', type: 'number' },
+        { key: 'monete_senza_peso', label: 'Monete senza peso', type: 'checkbox', hidden: true },
+        { key: 'monete_peso', label: 'Peso delle monete', type: 'computed', hidden: true, formula: 'if(@monete_senza_peso, 0, (@mr + @ma + @me + @mo + @mp) / if(@in_lb, 50, 100))' },
       ],
     },
     ...CLASS_NS.map(slotSection),
@@ -536,7 +550,7 @@ export const DND5E = {
       id: 'forme', title: 'Forme selvatiche', tab: 'Forme selvatiche', option: 'wildShapes', tabWith: { option: 'companions', tab: 'Compagni e forme' }, columns: 1,
       fields: [{ key: 'forme_selvatiche', label: '', type: 'companions', variant: 'forms', stats: [
         { key: 'ca', label: 'Classe armatura', short: 'CA', placeholder: 'es. 13', shield: true },
-        { key: 'vel', label: 'Velocità', placeholder: 'es. 12 m, nuotare 9 m' },
+        { key: 'vel', label: 'Velocità', placeholder: 'es. 12 m, nuotare 9 m', measure: 'm' },
         { key: 'gs', label: 'Grado di sfida', short: 'GS', placeholder: 'es. 1/4' },
       ] }],
     },
@@ -545,7 +559,7 @@ export const DND5E = {
       id: 'compagni', title: 'Compagni ed evocazioni', settingIcon: 'compagno', tab: 'Compagni', option: 'companions', tabWith: { option: 'wildShapes', tab: 'Compagni e forme' }, columns: 1,
       fields: [{ key: 'compagni', label: '', type: 'companions', settingText: 'Famigli, cavalcature, evocazioni: una mini-scheda ciascuno.', stats: [
         { key: 'ca', label: 'Classe armatura', short: 'CA', placeholder: 'es. 13', shield: true },
-        { key: 'vel', label: 'Velocità', placeholder: 'es. 12 m, volare 18 m' },
+        { key: 'vel', label: 'Velocità', placeholder: 'es. 12 m, volare 18 m', measure: 'm' },
         { key: 'gs', label: 'Grado di sfida', short: 'GS', placeholder: 'es. 1/4' },
       ] }],
     },
@@ -663,7 +677,7 @@ const CPR_ROLE_SECTIONS = [
         key: 'farmaci', label: 'Farmaci e scorte', type: 'list', span: 4, columns: [
           { key: 'nome', label: 'Farmaco', type: 'text', width: 2 },
           { key: 'effetto', label: 'Effetto', type: 'text', width: 3 },
-          { key: 'qta', label: 'Dosi', type: 'number', size: 4.2 },
+          { key: 'qta', label: 'Dosi', type: 'number', size: 4.2, quick: true },
           { key: 'note', label: 'Note', type: 'notes' },
         ],
       },
@@ -693,8 +707,8 @@ const CPR_ROLE_SECTIONS = [
       {
         key: 'squadra', label: 'Squadra', type: 'list', columns: [
           { key: 'nome', label: 'Membro', type: 'text', width: 2 },
-          { key: 'ruolo', label: 'Ruolo', type: 'text', width: 2 },
-          { key: 'lealta', label: 'Lealtà', type: 'number', size: 4.6 },
+          { key: 'ruolo', label: 'Ruolo', type: 'text', width: 2, brief: true },
+          { key: 'lealta', label: 'Lealtà', type: 'number', size: 4.6, brief: 'label' },
           { key: 'note', label: 'Note', type: 'notes' },
         ],
       },
@@ -778,7 +792,7 @@ export const CYBERPUNK_RED = {
   // barra di partita: stato di salute, ferite critiche, condizioni personalizzate ed effetti a tempo
   // (niente concentrazione, indebolimento e privo di sensi, che sono di D&D)
   status: {
-    hp: 'pf', health: 'condizione', injuries: { key: 'ferite', name: 'ferita', effect: 'effetto' }, noConcentration: true, noExhaustion: true, noKO: true,
+    hp: 'pf', stats: 'stat', health: 'condizione', injuries: { key: 'ferite', name: 'ferita', effect: 'effetto' }, noConcentration: true, noExhaustion: true, noKO: true,
     // promemoria nella barra di partita: un tocco porta alla sezione
     alerts: [
       { when: '@sp_testa_max > 0 && @sp_testa <= 0', label: 'Armatura sfondata · testa', note: 'SP della testa a 0', sec: 'armatura', level: 'grave' },
@@ -865,10 +879,10 @@ export const CYBERPUNK_RED = {
         key: 'armi', label: '', type: 'list', scroll: true, columns: [
           { key: 'arma', label: 'Arma', type: 'text', width: 3, emoji: 'icona' },
           { key: 'abilita', label: 'Abilità', type: 'select', options: ['', ...CPR_WEAPON_SKILLS.map(([l]) => l)], width: 2 },
-          { key: 'tiro', label: 'Tiro', type: 'computed', formula: weaponRoll, size: 4 },
-          { key: 'danni', label: 'Danni', type: 'text', size: 5, calc: true },
+          { key: 'tiro', label: 'Tiro', type: 'computed', formula: weaponRoll, size: 4, brief: 'label' },
+          { key: 'danni', label: 'Danni', type: 'text', size: 5, calc: true, brief: 'label' },
           // caricatore: colpi rimasti / capienza, con − e ↺ (ricarica); "munizioni" è la vecchia colonna a testo
-          { key: 'colpi', label: 'Caricatore', type: 'ammo', max: 'caricatore', size: 9.4 },
+          { key: 'colpi', label: 'Caricatore', type: 'ammo', max: 'caricatore', size: 9.4, quick: 'line' },
           { key: 'munizioni', label: 'Munizioni', type: 'text', size: 6, ifAny: true },
           { key: 'rof', label: 'CdF', type: 'number', size: 3.6 },
           { key: 'note', label: 'Note', type: 'notes' },
@@ -935,10 +949,10 @@ export const CYBERPUNK_RED = {
           columns: [
             { key: 'parte', label: 'Parte del corpo', type: 'number' },
             { key: 'nome', label: 'Cyberware', type: 'text', width: 3, emoji: 'icona' },
-            { key: 'dati', label: 'Dati', type: 'text', width: 4 },
+            { key: 'dati', label: 'Dati', type: 'text', width: 4, brief: true },
             { key: 'posizione', label: 'Posizione', type: 'text', width: 2, ifAny: true },
             { key: 'spazi', label: 'Spazi', title: 'Spazi occupati tra le opzioni (vuoto = 1)', type: 'number', size: 4.6, placeholder: '1' },
-            { key: 'um', label: 'Perdita', title: 'Perdita di umanità', type: 'number', size: 5.5, placeholder: '0' }, // "0" in grigio: si vede che va riempito
+            { key: 'um', label: 'Perdita', title: 'Perdita di umanità', type: 'number', size: 5.5, placeholder: '0', brief: 'label' }, // "0" in grigio: si vede che va riempito
             { key: 'azione', label: 'In azione', title: 'Si usa in combattimento: compare nelle azioni disponibili', type: 'checkbox' },
             { key: 'note', label: 'Note', type: 'notes' },
           ],
@@ -950,10 +964,10 @@ export const CYBERPUNK_RED = {
       id: 'equip', title: 'Equipaggiamento', tab: 'Equipaggiamento', columns: 3,
       fields: [
         {
-          key: 'equipaggiamento', label: '', type: 'list', span: 3, scroll: true, columns: [
+          key: 'equipaggiamento', label: '', type: 'list', span: 3, scroll: true, openRows: 'head', columns: [
             { key: 'oggetto', label: 'Oggetto', type: 'text', width: 3, emoji: 'icona' },
             { key: 'note', label: 'Note', type: 'notes' },
-            { key: 'qta', label: 'Qtà', type: 'number', size: 4.2 },
+            { key: 'qta', label: 'Qtà', type: 'number', size: 4.2, quick: true },
           ],
         },
         { key: 'munizioni', label: 'Munizioni', type: 'richtext', rows: 2, span: 2, placeholder: 'es. Pistola pesante ×50' },
@@ -994,10 +1008,10 @@ export const CYBERPUNK_RED = {
         {
           key: 'programmi', label: 'Programmi', type: 'list', span: 3, scroll: true, columns: [
             { key: 'nome', label: 'Programma', type: 'text', width: 3 },
-            { key: 'classe', label: 'Classe', type: 'text', width: 2 },
-            { key: 'atk', label: 'ATK', type: 'number', size: 3.6 },
-            { key: 'def', label: 'DEF', type: 'number', size: 3.6 },
-            { key: 'rez', label: 'REZ', type: 'number', size: 3.6 },
+            { key: 'classe', label: 'Classe', type: 'text', width: 2, brief: true },
+            { key: 'atk', label: 'ATK', type: 'number', size: 3.6, brief: 'label' },
+            { key: 'def', label: 'DEF', type: 'number', size: 3.6, brief: 'label' },
+            { key: 'rez', label: 'REZ', type: 'number', size: 3.6, brief: 'label' },
             { key: 'note', label: 'Note', type: 'notes' },
           ],
         },
@@ -1093,6 +1107,7 @@ export const DND2024 = (() => {
   Object.assign(s, {
     id: 'dnd2024',
     name: 'D&D 5.5 (2024)',
+    edition: '5.5 (2024)',
     tagline: 'Regole del 2024',
     description: 'La scheda di D&D con le regole del 2024: specie, maestria delle armi, nuovo indebolimento e incantatori aggiornati.',
     status: { ...DND5E.status, exhaustion: '2024', dcMax: 30 },

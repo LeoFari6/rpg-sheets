@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parse, evaluate, compile, interpolate, formatValue, FormulaError } from '../js/formula.js';
-import { Engine, validateSystem, hasWeight, normalizeFeature, resetFeatureUses, counterMax, applyRest, hasDawn } from '../js/engine.js';
+import { Engine, validateSystem, normalizeFeature, resetFeatureUses, counterMax, applyRest, hasDawn } from '../js/engine.js';
 import { BUILTIN_SYSTEMS } from '../js/systems.js';
 import { parseCSV, spellsFromCSV, searchSpells, spellsToCSV, mergeSpells } from '../js/spells.js';
 import { imageIdsIn, IMG_LINE, unusedFiles } from '../js/images.js';
@@ -142,7 +142,6 @@ test('D&D 5e: multiclasse', () => {
 
 test('peso: campi marcati e nessun tiro nei modelli inclusi', () => {
   for (const sys of BUILTIN_SYSTEMS) {
-    if (sys.id === 'dnd5e') assert.ok(hasWeight(sys), sys.name); // Cyberpunk RED non usa il peso
     const json = JSON.stringify(sys);
     assert.ok(!/"(roll|rowRoll|targetMode)"|"dice"/.test(json), `tiri rimasti in ${sys.name}`);
   }
@@ -1152,72 +1151,6 @@ test('blocca le modifiche automatiche: condizioni attive ma statistiche ferme', 
   assert.deepEqual(read({ ...values, _no_auto: true }), [15, '9 m', 0]);
 });
 
-test('gruppo: riepilogo di un personaggio dai valori della scheda', async () => {
-  const { partySummary, bestOf } = await import('../js/party.js');
-  const sys = (id) => BUILTIN_SYSTEMS.find((s) => s.id === id);
-  const of = (s, title, label) => s.groups.find((g) => g.title === title).items.find((x) => x.label === label);
-  for (const id of ['dnd5e', 'dnd2024']) {
-    const s = partySummary(sys(id), { classe: 'Mago', livello: 5, int: 18, sag: 14, des: 14, ca: 13, pf_max: 27, velocita: '9 m', percezione: 1, ts_int: 1, lingue: 'Comune, Elfico' });
-    assert.equal(s.sub, 'Mago · Livello 5');
-    assert.equal(of(s, 'In gioco', 'Percezione passiva').num, 15); // 10 + 2 + 3
-    assert.equal(of(s, 'In gioco', 'Indagare passiva').num, 14);
-    assert.equal(of(s, 'In gioco', 'CD incantesimi').text, '15'); // 8 + 3 + 4
-    assert.equal(of(s, 'In gioco', 'PF massimi').num, 27);
-    assert.equal(of(s, 'In gioco', 'Velocità').text, '9 m');
-    assert.equal(s.groups[1].items.find((x) => x.label === 'Intelligenza').text, '+7');
-    assert.equal(s.texts[0].text, 'Comune, Elfico');
-    assert.match(s.texts[2].text, /^Percezione \+5$/);
-  }
-  // chi non lancia incantesimi non ha la CD; con due classi si vedono tutte e due
-  assert.equal(of(partySummary(sys('dnd5e'), { classe: 'Barbaro', livello: 3 }), 'In gioco', 'CD incantesimi').text, '—');
-  assert.equal(of(partySummary(sys('dnd5e'), { classe: 'Ladro', livello: 7 }), 'In gioco', 'CD incantesimi').text, '—');
-  const multi = partySummary(sys('dnd5e'), { multiclasse: true, classe: 'Mago', livello: 3, classe_2: 'Chierico', livello_2: 2, int: 16, sag: 12 });
-  assert.equal(multi.sub, 'Mago / Chierico · Livello 5');
-  assert.equal(of(multi, 'In gioco', 'CD incantesimi').text, '14 / 12');
-  const cy = partySummary(sys('cyberpunk-red'), { ruolo: 'Solo', rango: 4, int: 6, mov: 5, percezione: 4, cyberware: [{ nome: 'Neuroport' }, { nome: '' }] });
-  assert.equal(of(cy, 'Abilità', 'Percezione').num, 10);
-  assert.equal(cy.texts[0].text, 'Neuroport');
-  // valori vuoti: la struttura resta la stessa, così le colonne della tabella combaciano
-  assert.deepEqual(partySummary(sys('dnd5e'), {}).groups.map((g) => g.items.length), [8, 6]);
-  // il più alto si evidenzia solo se c'è una differenza
-  assert.equal(bestOf([{ num: 3 }, { num: 5 }, { num: null }]), 5);
-  assert.equal(bestOf([{ num: 5 }, { num: 5 }]), null);
-  assert.equal(bestOf([{ num: 5 }]), null);
-});
-
-test('scontro: ordine, turni e round', async () => {
-  const { startCombat, setEntry, addFoes, moveTurn, dropEntry } = await import('../js/combat.js');
-  let c = startCombat([{ cid: 'a', pf: 10, max: 12 }, { cid: 'b', pf: 8, max: 8 }]);
-  c = setEntry(setEntry(c, 'a', { init: 7 }), 'b', { init: 15 });
-  let n = 0;
-  c = addFoes(c, { name: 'Goblin', init: 7, pf: 7, count: 2 }, () => `g${++n}`);
-  assert.deepEqual(c.order.map((x) => x.id), ['b', 'a', 'g1', 'g2']); // a parità resta l'ordine di arrivo
-  assert.deepEqual(c.order.slice(2).map((x) => x.name), ['Goblin 1', 'Goblin 2']);
-  c = moveTurn(c); assert.equal(c.turn, 'b');
-  assert.equal(moveTurn(c, -1).turn, 'b'); // prima dell'inizio non si torna
-  c = moveTurn(moveTurn(moveTurn(c))); assert.equal(c.turn, 'g2'); assert.equal(c.round, 1);
-  c = moveTurn(c); assert.equal(c.turn, 'b'); assert.equal(c.round, 2);
-  assert.deepEqual([moveTurn(c, -1).turn, moveTurn(c, -1).round], ['g2', 1]);
-  c = dropEntry(c, 'b'); assert.equal(c.turn, 'a'); assert.equal(c.round, 2);
-  const last = dropEntry(moveTurn(moveTurn(c)), 'g2'); // tolto l'ultimo nel suo turno: comincia il round dopo
-  assert.deepEqual([last.turn, last.round], ['a', 3]);
-  assert.equal(dropEntry(moveTurn(addFoes(startCombat([]), { name: 'X' }, () => 'x')), 'x').turn, null);
-});
-
-test('scontro: a pari iniziativa si sceglie chi va prima', async () => {
-  const { canGoFirst, goFirst, setEntry, moveTurn } = await import('../js/combat.js');
-  const e = (id, init) => ({ id, name: id, init, pf: 5, max: 5 });
-  const c = { round: 1, turn: null, order: [e('a', 12), e('b', 12), e('c', 8), e('d', null), e('f', null)] };
-  assert.deepEqual(c.order.map((x) => canGoFirst(c, x.id)), [false, true, false, false, false]);
-  const s = goFirst(c, 'b');
-  assert.deepEqual(s.order.map((x) => x.id), ['b', 'a', 'c', 'd', 'f']);
-  assert.equal(setEntry(s, 'a', { pf: 1 }).order[0].id, 'b'); // la scelta resta
-  assert.equal(goFirst(c, 'c'), c);
-  const t1 = moveTurn(c); // tocca ad "a": se "b" passa avanti, tocca a "b"
-  assert.equal(goFirst(t1, 'b').turn, 'b');
-  assert.equal(canGoFirst(moveTurn(t1), 'b'), false); // non durante il proprio turno
-});
-
 test('promemoria del backup: solo dopo 15 giorni e se qualcosa è cambiato', async () => {
   const { backupDue } = await import('../js/backup.js');
   const D = 86400000; const now = 100 * D;
@@ -1277,4 +1210,46 @@ test('icone: ogni disegno usato è in icon-data.js', async () => {
   const ids = [...src.slice(src.indexOf('const COND_ICONS'), src.indexOf(']);', src.indexOf('const COND_ICONS'))).matchAll(/'([a-z0-9_]+)'/g)].map((m) => m[1]);
   assert.ok(ids.length > 50);
   assert.deepEqual(ids.filter((id) => !ICON_DATA[id]?.startsWith('iVBOR')), []);
+});
+
+test('monete: pesano, tranne quelle tolte o se il giocatore non le conta', () => {
+  for (const sys of BUILTIN_SYSTEMS.filter((x) => x.id.startsWith('dnd'))) {
+    const carico = (v) => new Engine(sys, { inventario: [{ oggetto: 'Zaino', qta: 2, peso: 2.5 }], mr: 100, mo: 50, ...v }).resolve('carico');
+    assert.equal(carico({}), 6.5);
+    assert.equal(carico({ monete_senza_peso: true }), 5);
+    assert.equal(carico({ _sezioni: { monete: { mr: { hidden: true } } } }), 5.5);
+  }
+});
+
+test('misure: da metri e chili a piedi e libbre e ritorno, regole ed effetti compresi', async () => {
+  const { convertText, IMPERIAL, setFeet } = await import('../js/units.js');
+  const { convertMeasures, effectMods } = await import('../js/engine.js');
+  const { exhaustionRows } = await import('../js/status.js');
+  const { t } = await import('../js/i18n.js');
+  assert.equal(convertText('9 m, volo 7,5 m', true), '30 ft, volo 25 ft');
+  assert.equal(convertText('18/36 m (1 minuto, 3 mostri, 2 m²)', true), '60/120 ft (1 minuto, 3 mostri, 2 m²)');
+  assert.equal(convertText('Sé (cono di 15 ft)', false), 'Sé (cono di 4,5 m)');
+  for (const sys of BUILTIN_SYSTEMS.filter((x) => x.id.startsWith('dnd'))) {
+    const fango = { id: 'y', name: 'Fango', durata: 'sempre', mods: [{ key: 'velocita', val: -1.5 }] };
+    const v = { for: 10, mr: 100, inventario: [{ oggetto: 'Zaino', qta: 2, peso: 2.5, note: 'lungo 3 m' }], compagni: [{ nome: 'Lupo', vel: '12 m' }], _effetti: [fango] };
+    const ft = { ...v, ...convertMeasures(sys, v, true) };
+    assert.equal(ft.misure, IMPERIAL);
+    assert.equal(ft.velocita, '30 ft');
+    assert.equal(ft.compagni[0].vel, '40 ft');
+    assert.deepEqual([ft.inventario[0].peso, ft.inventario[0].note], [5, 'lungo 3 m']);
+    const e = new Engine(sys, ft);
+    assert.equal(e.resolve('velocita'), '25 ft'); // la condizione creata in metri vale 5 piedi
+    assert.equal(e.resolve('carico'), 12); // 10 libbre di oggetti + 2 di monete
+    const back = { ...ft, ...convertMeasures(sys, ft, false) };
+    assert.equal(back.velocita, undefined);
+    assert.deepEqual([back.inventario, back.compagni], [v.inventario, v.compagni]);
+    assert.equal(new Engine(sys, back).resolve('velocita'), '7,5 m');
+  }
+  assert.equal(effectMods({ ft: true, mods: [{ key: 'velocita', val: 10 }] }, false)[0].val, 3);
+  setFeet(true);
+  try {
+    assert.equal(t('es. 12 m, nuotare 9 m'), 'es. 40 ft, nuotare 30 ft');
+    assert.equal(t('Peso (kg)'), 'Peso (lb)');
+    assert.deepEqual(exhaustionRows(3, '2024'), ['−6 ai tiri di d20, velocità −15 ft']);
+  } finally { setFeet(false); }
 });

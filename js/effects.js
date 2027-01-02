@@ -10,7 +10,7 @@ import { conditionIcon, hasConditionIcon, manualConditions, loadCustomConditions
 import { BUILTIN_SYSTEMS } from './systems.js';
 import { t } from './i18n.js';
 import { listKey } from './spells.js';
-import { activeEffects, durationOf, effectMods, effectMuls, mulText, numText, MODDABLE, MAX_MOD } from './engine.js';
+import { activeEffects, durationOf, effectMods, effectMuls, mulText, modsUnit, numText, MODDABLE, MAX_MOD } from './engine.js';
 
 export const MAX_ROUNDS = 600; // un'ora: il riposo breve li termina comunque
 
@@ -530,8 +530,8 @@ export async function editEffect(orig, system = null, tpl = null, { library = fa
     if (dur === 'round') out.rounds = r;
     if (testo.value.trim()) out.testo = testo.value.trim();
     if (ico) out.icon = ico;
-    const ok = effectMods({ mods });
-    if (ok.length) out.mods = ok;
+    const ok = effectMods({ mods, ...modsUnit(mods) });
+    if (ok.length) Object.assign(out, { mods: ok }, modsUnit(ok));
     return out;
   };
   const finish = (e, value) => { result = value; e.currentTarget.closest('form').requestSubmit(); };

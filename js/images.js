@@ -156,7 +156,7 @@ const toDataUrl = (blob) => new Promise((resolve, reject) => {
 
 /** Aggiunge a un file esportato le immagini citate nei suoi testi. */
 export async function withImages(data) {
-  const ids = imageIdsIn([data.character || data.characters || data, data.settings?.sfondi, data.parties]); // nel backup anche gli sfondi caricati e i gruppi
+  const ids = imageIdsIn([data.character || data.characters || data, data.settings?.sfondi]); // nel backup anche gli sfondi caricati
   if (!ids.size) return data;
   const images = {};
   for (const id of ids) {

@@ -288,6 +288,14 @@ function swipeTabs(root, bar, pages, current, select) {
   root.addEventListener('touchcancel', () => { start = null; }, { passive: true });
 }
 
+// ---- campi che il giocatore può nascondere (`hideable`, es. i punti esperienza) ----
+// In values._nascosti ci sono le chiavi di quelli nascosti: il valore resta salvato.
+const isStashed = (ctx, key) => (ctx.values._nascosti || []).includes(key);
+function stash(ctx, keys, on) {
+  const next = (ctx.values._nascosti || []).filter((k) => !keys.includes(k)).concat(on ? keys : []);
+  ctx.set('_nascosti', next.length ? next : undefined);
+}
+
 function renderSection(s, ctx) {
   const cols = Math.min(9, Math.max(1, Number(s.columns) || 3));
   const grid = h('div', { class: `grid${s.tiles ? ' tiles' : ''}`, dataset: { cols } });
@@ -305,6 +313,23 @@ function renderSection(s, ctx) {
     const collapsed = sec.classList.toggle('collapsed');
     header.setAttribute('aria-expanded', String(!collapsed));
   } }, h('h2', {}, tr(s.title) || ''), icon('down'));
+  // campi nascosti dal giocatore: l'occhio accanto al titolo li mostra di nuovo
+  const hideable = ctx.print ? [] : (s.fields || []).filter((f) => f.hideable);
+  if (hideable.length) {
+    const show = (e) => {
+      e.preventDefault(); e.stopPropagation(); // non chiude la sezione
+      stash(ctx, hideable.map((f) => f.key), false);
+      grid.querySelector(`.f[data-key="${hideable[0].key}"] .eye-btn`)?.focus({ preventScroll: true });
+    };
+    const eye = h('span', { class: 'eye-btn', role: 'button', tabindex: '0', onclick: show, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') show(e); } }, icon('eye'));
+    header.firstChild.after(eye);
+    ctx.updaters.push(() => {
+      const off = hideable.filter((f) => isStashed(ctx, f.key));
+      eye.hidden = !off.length;
+      eye.title = tr('Mostra: {nomi}', { nomi: off.map((f) => tr(f.label)).join(', ') });
+      eye.setAttribute('aria-label', eye.title);
+    });
+  }
   // editMax: un pulsante cambia a mano il massimo dei campi a pallini della sezione (es. gli slot)
   const maxBtn = s.editMax && !ctx.print ? h('button', { type: 'button', class: 'btn ghost small sec-gear sec-max', title: tr(s.editMax), onclick: () => editDotsMax(s, ctx) }, icon('edit'), h('span', {}, tr(s.editMax))) : null;
   if (maxBtn && !s.customizable) sec.append(h('div', { class: 'sec-bar' }, header, maxBtn), grid);
@@ -431,9 +456,13 @@ function renderField(f, ctx, cols, tiles = false, sid = null) {
   render(f, ctx, wrap);
   // visibilità: condizione del modello e, nelle sezioni personalizzabili, scelta del giocatore
   const custom = () => (sid ? ctx.values._sezioni?.[sid]?.[f.key] : undefined);
-  if (f.showIf || sid) ctx.updaters.push(() => { wrap.hidden = !!((f.showIf && !ctx.getEngine().visible(f.showIf)) || custom()?.hidden); });
+  if (f.showIf || sid || f.hideable) ctx.updaters.push(() => { wrap.hidden = !!((f.showIf && !ctx.getEngine().visible(f.showIf)) || custom()?.hidden || (f.hideable && isStashed(ctx, f.key))); });
   // etichette con {formule}, es. "Dadi vita · {@classe}", o rinominate dal giocatore
   const lbl = wrap.querySelector('.lbl');
+  if (lbl && f.hideable && !ctx.print) {
+    const title = tr('Nascondi {nome}', { nome: tr(f.label) });
+    lbl.append(h('button', { type: 'button', class: 'eye-btn', title, 'aria-label': title, onclick: (e) => { e.preventDefault(); stash(ctx, [f.key], true); } }, icon('eyeoff')));
+  }
   if (lbl && /\{[^{}]+\}/.test(f.label || '')) {
     ctx.updaters.push(() => { lbl.textContent = tValues(interpolate(tr(f.label), ctx.getEngine().resolver()).trim()); });
   } else if (lbl && sid) {
@@ -999,11 +1028,13 @@ const FIELD_RENDERERS = {
       return el;
     }).filter(Boolean);
     const all = () => (f.rows || []).map((r) => r.count).filter((k) => fieldOf(k));
-    wrap.append(h('div', { class: 'stack hd' },
+    const box = h('div', { class: 'stack hd' },
       h('div', { class: 'hd-head' }, label(f),
         h('button', { type: 'button', class: 'btn ghost sq small', title: tr('Recupera tutti i dadi vita'), 'aria-label': tr('Recupera tutti i dadi vita'),
           onclick: () => all().forEach((k) => ctx.set(k, undefined)) }, '↺')),
-      ...rows));
+      ...rows);
+    wrap.append(box);
+    ctx.updaters.push(() => box.classList.toggle('single', rows.filter((r) => !r.hidden).length === 1)); // un solo dado: al centro del riquadro
   },
 
   deathsaves(f, ctx, wrap) {
@@ -2681,7 +2712,11 @@ function emojiButton(get, set) {
     btn.classList.toggle('emoji-none', !e);
     btn.replaceChildren(e || smileIcon());
   };
-  btn.addEventListener('click', () => openEmojiPicker(btn, get(), (e) => { set(e); draw(); }));
+  btn.addEventListener('click', () => {
+    // riga chiusa: un tocco la apre, come sul nome; l'emoji si cambia da aperta
+    const brief = btn.closest('.as-rows tr:not(.open)')?.querySelector('.row-brief');
+    if (brief) brief.click(); else openEmojiPicker(btn, get(), (e) => { set(e); draw(); });
+  });
   draw();
   return btn;
 }

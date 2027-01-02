@@ -408,6 +408,41 @@ export async function renderPdf(root, id, back = '', floatWin = null) {
     textDivs.set(n, div);
     return div;
   };
+  // testo copiato: tutto di seguito, senza gli "a capo" della pagina. Il PDF spezza le righe in pezzi
+  // staccati: lo spazio si rimette solo dove c'è davvero, e le parole divise a fine riga si riuniscono
+  const flatText = (sel) => {
+    let out = '';
+    let last = null;
+    for (const div of leaf.querySelectorAll('.pdfv-text')) {
+      const walk = div.ownerDocument.createTreeWalker(div, 4 /* solo testo */);
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        let txt = '';
+        for (let i = 0; i < sel.rangeCount; i++) {
+          const r = sel.getRangeAt(i);
+          if (!r.intersectsNode(n)) continue;
+          txt += n.data.slice(n === r.startContainer ? r.startOffset : 0, n === r.endContainer ? r.endOffset : undefined);
+        }
+        if (!txt) continue;
+        const box = n.parentElement.getBoundingClientRect();
+        if (last) {
+          const small = Math.min(box.height, last.height);
+          const sameLine = Math.min(box.bottom, last.bottom) - Math.max(box.top, last.top) > small * 0.4 && box.left > last.left;
+          if (!sameLine && /\p{L}[-\u00ad\u2010]\s*$/u.test(out) && /^\s*\p{Ll}/u.test(txt)) { out = out.replace(/[-\u00ad\u2010]\s*$/, ''); txt = txt.trimStart(); }
+          else if (!sameLine || box.left - last.right > small * 0.12) out += ' ';
+        }
+        out += txt;
+        if (txt.trim()) last = box;
+      }
+    }
+    return out.replace(/\u00ad/g, '').replace(/\s+/g, ' ').trim();
+  };
+  stage.addEventListener('copy', (e) => {
+    const sel = stage.ownerDocument.getSelection();
+    const text = sel && !sel.isCollapsed ? flatText(sel) : '';
+    if (!text || !e.clipboardData) return;
+    e.preventDefault();
+    e.clipboardData.setData('text/plain', text);
+  });
   // c'è del testo selezionato nella pagina? (allora i tocchi non cambiano pagina né nascondono le barre)
   const selecting = () => { const sel = stage.ownerDocument.getSelection(); return !!sel && !sel.isCollapsed && [...textDivs.values()].some((d) => d.contains(sel.anchorNode)); };
   let drawTimer = 0;

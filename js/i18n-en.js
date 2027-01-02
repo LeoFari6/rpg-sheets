@@ -1163,6 +1163,8 @@ export const EN = {
   "Privilegi di razza{if(@specie == \"\", \"\", concat(\" · \", @specie))}": "Race features{if(@specie == \"\", \"\", concat(\" · \", @specie))}",
   "privilegio": "feature",
   "Punti esperienza": "Experience points",
+  "Nascondi {nome}": "Hide {nome}",
+  "Mostra: {nomi}": "Show: {nomi}",
   "punti ferita": "hit points",
   "Punti ferita": "Hit points",
   "Punti temporanei": "Temporary points",

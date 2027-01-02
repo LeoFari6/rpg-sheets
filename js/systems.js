@@ -425,7 +425,7 @@ export const DND5E = {
         { key: 'specie', label: 'Razza', type: 'text' },
         { key: 'background', label: 'Background', type: 'text' },
         { key: 'allineamento', label: 'Allineamento', type: 'select', options: ['', 'Legale buono', 'Neutrale buono', 'Caotico buono', 'Legale neutrale', 'Neutrale', 'Caotico neutrale', 'Legale malvagio', 'Neutrale malvagio', 'Caotico malvagio'] },
-        { key: 'px', label: 'Punti esperienza', type: 'number' },
+        { key: 'px', label: 'Punti esperienza', type: 'number', hideable: true } /* un occhio li nasconde, quello accanto al titolo della sezione li mostra */,
         { key: 'ispirazione', label: 'Ispirazione', type: 'checkbox', settingIcon: 'ispirazione', counterOption: 'inspirationCounter', counterLabel: 'Ispirazioni multiple' }, // dalle impostazioni può diventare un contatore (con massimo)
       ],
     },
@@ -515,7 +515,7 @@ export const DND5E = {
       id: 'equip', title: 'Equipaggiamento', tab: 'Equipaggiamento', columns: 4,
       fields: [
         { key: 'inventario', label: 'Inventario', type: 'list', span: 4, scroll: true, openRows: 'head', columns: inventoryColumns('Peso (kg)') },
-        { key: 'carico', label: 'Peso trasportato', type: 'computed', formula: 'sum(@inventario.tot) + @monete_peso', measure: 'kg', sub: 'capacità {@for * if(@in_lb, 15, 7.5)} {if(@in_lb, "lb", "kg")}{if(@monete_peso > 0, concat(" · ", @monete_peso, if(@in_lb, " lb", " kg"), " di monete"), "")}', weight: true },
+        { key: 'carico', label: 'Peso trasportato', type: 'computed', formula: 'sum(@inventario.tot) + @monete_peso', measure: 'kg', showIf: '@carico > 0', sub: 'capacità {@for * if(@in_lb, 15, 7.5)} {if(@in_lb, "lb", "kg")}{if(@monete_peso > 0, concat(" · ", @monete_peso, if(@in_lb, " lb", " kg"), " di monete"), "")}', weight: true },
         // quanti oggetti sono spuntati come "Sint." e quanti se ne possono avere (di solito 3, si cambia)
         { key: 'sintonia', label: 'Oggetti in sintonia', type: 'computed', formula: 'sum(@inventario.sint)', sub: 'su {@sintonia_max} possibili' },
         { key: 'sintonia_max', label: 'Sintonia massima', type: 'number', default: 3 },

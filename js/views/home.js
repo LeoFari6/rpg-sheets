@@ -36,7 +36,9 @@ function backupReminder(root) {
 }
 
 // personaggi visibili nella home (i fissati, poi gli ultimi modificati): gli altri sono nell'elenco completo
+// sul telefono se ne vedono 3: i due in più li nasconde lo stile (`.extra`), così segue anche la rotazione
 const MAX_VISIBLE = 5;
+const MAX_PHONE = 3;
 
 export function renderHome(root) {
   setFeet(false); // le misure sono una scelta di ogni personaggio
@@ -59,9 +61,9 @@ export function renderHome(root) {
 
   const charGrid = h('div', { class: 'cards' },
     h('button', { type: 'button', class: 'card card-new', onclick: () => newCharacter(null, root) }, icon('plus'), h('span', {}, t('Nuovo personaggio'))),
-    chars.slice(0, MAX_VISIBLE).map((c) => characterCard(c, root)));
-  const more = chars.length > MAX_VISIBLE
-    ? h('button', { type: 'button', class: 'btn small ghost show-all', onclick: () => openCharacterList(root) },
+    chars.slice(0, MAX_VISIBLE).map((c, i) => { const card = characterCard(c, root); if (i >= MAX_PHONE) card.classList.add('extra'); return card; }));
+  const more = chars.length > MAX_PHONE
+    ? h('button', { type: 'button', class: `btn small ghost show-all${chars.length > MAX_VISIBLE ? '' : ' phone-only'}`, onclick: () => openCharacterList(root) },
       icon('list'), h('span', {}, t('Mostra tutti ({n})', { n: chars.length })))
     : null;
 
